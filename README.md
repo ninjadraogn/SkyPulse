@@ -1,6 +1,6 @@
 # SkyPulse Weather
 
-SkyPulse is a privacy-first Android weather app built with Kotlin, Jetpack Compose, and Material Design 3. It combines official weather models, airport surface observations, optional personal weather stations, and neighborhood community networks into a customizable multi-station consensus forecast.
+SkyPulse is a privacy-first weather application for **Android, Linux, and Windows** built with Kotlin, Jetpack Compose / Compose Multiplatform, and Material Design 3. It combines official weather models, airport surface observations, optional personal weather stations, and neighborhood community networks into a customizable multi-station consensus forecast.
 
 ## Key Features
 
@@ -17,12 +17,16 @@ SkyPulse is a privacy-first Android weather app built with Kotlin, Jetpack Compo
 
 - Zero personal information hardcoded or logged.
 - HTTPS-only networking with redirects disabled and `usesCleartextTraffic="false"`.
-- Optional user API keys and mesh passphrases are encrypted locally with Android Keystore (`AES-256-GCM`).
+- Optional user API keys and mesh passphrases are encrypted locally:
+  - **Android**: Android Keystore (`AES-256-GCM`)
+  - **Windows Desktop**: Windows DPAPI (`CryptProtectData`, CurrentUser scope)
+  - **Linux Desktop**: Freedesktop Secret Service keyring (`secret-tool`) + `AES-256-GCM` with `0600`/`0700` owner-only POSIX permissions under `$XDG_CONFIG_HOME/skypulse` (`~/.config/skypulse`)
 - All app SharedPreferences files are excluded from Android cloud backup and device transfer (`backup_rules.xml` and `data_extraction_rules.xml`).
 - One-tap **Wipe All Local Data** in Settings deletes cached forecasts, alert history, preferences, debug logs, and stored credentials.
 
 ## Building & Testing
 
+### Android (`:app`)
 1. Open the project in Android Studio (or build via Gradle).
 2. Run local unit and Robolectric tests:
    ```bash
@@ -31,6 +35,37 @@ SkyPulse is a privacy-first Android weather app built with Kotlin, Jetpack Compo
 3. Build the debug APK:
    ```bash
    ./gradlew :app:assembleDebug
+   ```
+
+### Linux Desktop (`:desktop`)
+Requires JDK 21 (optional desktop utilities: `libsecret-tools` for GNOME Keyring/KWallet, `libnotify-bin` for `notify-send`, `speech-dispatcher` or `espeak-ng` for spoken alerts, `geoclue-2.0` for OS location):
+1. Run the desktop unit & security tests:
+   ```bash
+   ./gradlew :desktop:test
+   ```
+2. Launch SkyPulse Desktop directly:
+   ```bash
+   ./gradlew :desktop:run
+   ```
+3. Package native Linux installers (`.deb`, `.rpm`, or `.AppImage`):
+   ```bash
+   ./gradlew :desktop:packageDeb
+   ./gradlew :desktop:packageRpm
+   ./gradlew :desktop:packageAppImage
+   ```
+
+### Windows Desktop (`:desktop`)
+1. Run the desktop unit & security tests:
+   ```powershell
+   .\gradlew.bat :desktop:test
+   ```
+2. Launch SkyPulse Desktop directly:
+   ```powershell
+   .\gradlew.bat :desktop:run
+   ```
+3. Package Windows installers (`.msi` / `.exe`):
+   ```powershell
+   .\gradlew.bat :desktop:packageMsi
    ```
 
 See `SECURITY.md` for security architecture details and reporting guidance.

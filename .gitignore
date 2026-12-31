@@ -10,6 +10,15 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+/desktop/build
+*.dpapi
+.local.key
+.fallback.key
+*.msi
+*.exe
+*.deb
+*.rpm
+*.AppImage
 /captures
 .externalNativeBuild
 .cxx
