@@ -16,26 +16,9 @@ import java.nio.file.Files
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-const val SKYPULSE_DESKTOP_VERSION = "1.1.0"
+const val SKYPULSE_DESKTOP_VERSION = "1.4.0"
 const val SKYPULSE_GITHUB_OWNER = "ninjadraogn"
 const val SKYPULSE_GITHUB_REPO = "SkyPulse"
-
-enum class DesktopPlatform {
-    WINDOWS,
-    LINUX,
-    OTHER;
-
-    companion object {
-        fun current(): DesktopPlatform {
-            val os = System.getProperty("os.name").orEmpty().lowercase(Locale.US)
-            return when {
-                os.contains("win") -> WINDOWS
-                os.contains("nux") || os.contains("nix") -> LINUX
-                else -> OTHER
-            }
-        }
-    }
-}
 
 data class AppUpdateInfo(
     val currentVersion: String,
@@ -48,16 +31,20 @@ data class AppUpdateInfo(
     val windowsAssetName: String?,
     val linuxAssetUrl: String? = null,
     val linuxAssetName: String? = null,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val preferredOs: DesktopOs = DesktopPlatform.currentOs
 ) {
-    fun assetFor(platform: DesktopPlatform = DesktopPlatform.current()): Pair<String, String>? = when (platform) {
-        DesktopPlatform.WINDOWS -> if (windowsAssetUrl != null && windowsAssetName != null) windowsAssetUrl to windowsAssetName else null
-        DesktopPlatform.LINUX -> if (linuxAssetUrl != null && linuxAssetName != null) linuxAssetUrl to linuxAssetName else null
-        DesktopPlatform.OTHER -> null
+    fun assetFor(targetOs: DesktopOs = preferredOs): Pair<String, String>? = when (targetOs) {
+        DesktopOs.WINDOWS -> if (windowsAssetUrl != null && windowsAssetName != null) windowsAssetUrl to windowsAssetName else null
+        DesktopOs.LINUX -> if (linuxAssetUrl != null && linuxAssetName != null) linuxAssetUrl to linuxAssetName else null
+        DesktopOs.MACOS, DesktopOs.OTHER -> null
     }
 
+    val platformAssetName: String?
+        get() = assetFor(preferredOs)?.second
+
     val preferredOpenUrl: String
-        get() = assetFor()?.first ?: releasePageUrl
+        get() = assetFor(preferredOs)?.first ?: releasePageUrl
 }
 
 sealed class UpdateCheckResult {
@@ -169,7 +156,7 @@ object GitHubUpdateChecker {
      */
     suspend fun downloadAndScheduleInstall(
         info: AppUpdateInfo,
-        platform: DesktopPlatform = DesktopPlatform.current(),
+        platform: DesktopOs = DesktopPlatform.currentOs,
         onProgress: (String) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
         val (rawUrl, rawName) = info.assetFor(platform)
@@ -179,7 +166,7 @@ object GitHubUpdateChecker {
         val safeUrl = sanitizeGitHubUrl(rawUrl)
             ?: return@withContext Result.failure(SecurityException("Blocked non-GitHub installer URL."))
         val safeName = rawName.replace(Regex("[^A-Za-z0-9._\\- ]"), "_").trim().ifBlank {
-            if (platform == DesktopPlatform.WINDOWS) "SkyPulse-Update.msi" else "SkyPulse-Update.deb"
+            if (platform == DesktopOs.WINDOWS) "SkyPulse-Update.msi" else "SkyPulse-Update.deb"
         }
 
         try {
@@ -266,12 +253,12 @@ object GitHubUpdateChecker {
         throw IOException("Too many redirects while downloading installer.")
     }
 
-    private fun launchDetachedInstaller(installerFile: File, platform: DesktopPlatform): Boolean {
+    private fun launchDetachedInstaller(installerFile: File, platform: DesktopOs): Boolean {
         val absPath = installerFile.absolutePath
         val lowerName = installerFile.name.lowercase(Locale.US)
         return runCatching {
             when (platform) {
-                DesktopPlatform.WINDOWS -> {
+                DesktopOs.WINDOWS -> {
                     val escapedPath = absPath.replace("'", "''")
                     val cmd = if (lowerName.endsWith(".msi")) {
                         // Wait 2s for SkyPulse window to close, then run MSI in passive upgrade mode
@@ -283,7 +270,7 @@ object GitHubUpdateChecker {
                         .start()
                     true
                 }
-                DesktopPlatform.LINUX -> {
+                DesktopOs.LINUX -> {
                     val escapedPath = absPath.replace("'", "'\\''")
                     val script = when {
                         lowerName.endsWith(".deb") ->
@@ -302,14 +289,15 @@ object GitHubUpdateChecker {
                     ProcessBuilder("sh", "-c", script).start()
                     true
                 }
-                DesktopPlatform.OTHER -> false
+                DesktopOs.MACOS, DesktopOs.OTHER -> false
             }
         }.getOrDefault(false)
     }
 
     internal fun parseLatestReleaseJson(
         rawJson: String,
-        currentVersion: String = SKYPULSE_DESKTOP_VERSION
+        currentVersion: String = SKYPULSE_DESKTOP_VERSION,
+        targetOs: DesktopOs = DesktopPlatform.currentOs
     ): UpdateCheckResult {
         return runCatching {
             val json = JSONObject(rawJson)
@@ -350,7 +338,8 @@ object GitHubUpdateChecker {
                     windowsAssetName = winName,
                     linuxAssetUrl = linuxUrl,
                     linuxAssetName = linuxName,
-                    isUpdateAvailable = true
+                    isUpdateAvailable = true,
+                    preferredOs = targetOs
                 )
             )
         }.getOrElse {
@@ -408,16 +397,6 @@ object GitHubUpdateChecker {
 
     fun openInBrowser(url: String): Boolean {
         val safeUrl = sanitizeGitHubUrl(url) ?: return false
-        return runCatching {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(URI(safeUrl))
-                true
-            } else if (DesktopPlatform.current() == DesktopPlatform.LINUX) {
-                ProcessBuilder("xdg-open", safeUrl).start()
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
+        return DesktopPlatform.openUrlInBrowser(safeUrl)
     }
 }

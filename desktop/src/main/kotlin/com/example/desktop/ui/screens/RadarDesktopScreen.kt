@@ -1,7 +1,9 @@
 package com.example.desktop.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -17,14 +19,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.weather.*
 import com.example.desktop.state.SkyPulseDesktopController
 import com.example.desktop.state.SkyPulseDesktopUiState
@@ -59,7 +66,7 @@ private object DesktopRadarTileLoader {
         runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SkyPulseWeatherDesktop/1.0")
+                .header("User-Agent", "SkyPulseWeatherDesktop/1.4")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
@@ -76,6 +83,7 @@ fun RadarDesktopScreen(
     state: SkyPulseDesktopUiState,
     controller: SkyPulseDesktopController
 ) {
+    val t = LocalSkyPulseTokens.current
     val bundle = state.bundle
     val radar = bundle?.radar
     var layerType by remember { mutableStateOf(RadarLayerType.PRECIPITATION) }
@@ -89,7 +97,6 @@ fun RadarDesktopScreen(
     var isPlaying by remember { mutableStateOf(false) }
     var radarTileBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    // Animate radar playback
     LaunchedEffect(isPlaying, frames.size) {
         if (isPlaying && frames.size > 1) {
             while (true) {
@@ -99,7 +106,6 @@ fun RadarDesktopScreen(
         }
     }
 
-    // Load HTTPS RainViewer tile for current frame
     val currentFrame = frames.getOrNull(frameIndex)
     LaunchedEffect(currentFrame, bundle?.location, state.radarPalette) {
         val loc = bundle?.location ?: return@LaunchedEffect
@@ -124,56 +130,70 @@ fun RadarDesktopScreen(
         ?: stations.firstOrNull()
 
     Row(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Left: Interactive Radar Map & Playback Controls
-        Column(
-            modifier = Modifier.weight(1.6f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        // Left: Framed Interactive Doppler Radar Scope with Floating HUD Overlays
+        SkyPulseCard(
+            modifier = Modifier.weight(1.65f).fillMaxHeight(),
+            contentPadding = PaddingValues(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column {
-                    Text("Interactive Doppler Radar", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "Click any station pin to inspect telemetry, quality badge, and consensus weight",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                // Header row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SkyPulseSectionTitle(
+                        title = "Interactive Doppler Radar",
+                        subtitle = "Click any station pin to inspect telemetry, quality badge, and consensus weight"
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RadarLayerType.entries.forEach { lt ->
-                        FilterChip(
-                            selected = layerType == lt,
-                            onClick = { layerType = lt },
-                            label = { Text(lt.label) }
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RadarLayerType.entries.forEach { lt ->
+                            SkyPulsePill(
+                                label = lt.label,
+                                selected = layerType == lt,
+                                onClick = { layerType = lt }
+                            )
+                        }
                     }
                 }
-            }
 
-            // Palette selector row
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RadarPalettePreset.entries.take(5).forEach { preset ->
-                    FilterChip(
-                        selected = state.radarPalette == preset,
-                        onClick = { controller.selectRadarPalette(preset) },
-                        label = { Text(preset.shortLabel) }
+                // Palette selector + radar status
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RadarPalettePreset.entries.take(5).forEach { preset ->
+                            SkyPulsePill(
+                                label = preset.shortLabel,
+                                selected = state.radarPalette == preset,
+                                onClick = { controller.selectRadarPalette(preset) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (layerType == RadarLayerType.PRECIPITATION) "PRECIP REFLECTIVITY • ZOOM 6" else "INFRARED CLOUD TOPS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = t.textMuted
                     )
                 }
-            }
 
-            // Radar Canvas with Station Pins + Storm Cell Overlays
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = PixelCardBlack,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                // High-contrast dark radar viewport (stays deep slate even in Daylight Nordic so dBZ pops!)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(t.subRadius + 2.dp))
+                        .background(Color(0xFF060B12))
+                        .border(1.dp, t.cardBorder, RoundedCornerShape(t.subRadius + 2.dp))
+                ) {
                     val centerLat = bundle?.location?.latitude ?: 47.6062
                     val centerLon = bundle?.location?.longitude ?: -122.3321
                     val spanDeg = 1.6
@@ -201,18 +221,18 @@ fun RadarDesktopScreen(
                         val w = size.width
                         val h = size.height
 
-                        // Radar range rings & grid
-                        val center = Offset(w / 2f, h / 2f)
-                        listOf(0.18f, 0.34f, 0.48f).forEach { frac ->
-                            drawCircle(
-                                color = OutlineNavy.copy(alpha = 0.45f),
-                                radius = min(w, h) * frac,
-                                center = center,
-                                style = Stroke(width = 1.2f)
-                            )
+                        // Subtle coordinate grid
+                        val gridStep = 48.dp.toPx()
+                        var gx = gridStep
+                        while (gx < w) {
+                            drawLine(Color(0x1294C5FF), Offset(gx, 0f), Offset(gx, h), 1f)
+                            gx += gridStep
                         }
-                        drawLine(OutlineNavy.copy(alpha = 0.3f), Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
-                        drawLine(OutlineNavy.copy(alpha = 0.3f), Offset(w / 2f, 0f), Offset(w / 2f, h), 1f)
+                        var gy = gridStep
+                        while (gy < h) {
+                            drawLine(Color(0x1294C5FF), Offset(0f, gy), Offset(w, gy), 1f)
+                            gy += gridStep
+                        }
 
                         // Live HTTPS RainViewer tile
                         radarTileBitmap?.let { bmp ->
@@ -220,17 +240,38 @@ fun RadarDesktopScreen(
                                 image = bmp,
                                 dstOffset = IntOffset.Zero,
                                 dstSize = IntSize(w.toInt(), h.toInt()),
-                                alpha = 0.78f
+                                alpha = 0.80f
                             )
                         }
+
+                        // Radar range rings & crosshairs
+                        val center = Offset(w / 2f, h / 2f)
+                        val ringColor = if (t.showAeroGrid) Color(0x45F59E0B) else Color(0x3894C5FF)
+                        listOf(0.18f, 0.34f, 0.47f).forEach { frac ->
+                            drawCircle(
+                                color = ringColor,
+                                radius = min(w, h) * frac,
+                                center = center,
+                                style = Stroke(
+                                    width = 1.2f,
+                                    pathEffect = if (t.showAeroGrid) PathEffect.dashPathEffect(floatArrayOf(6f, 4f)) else null
+                                )
+                            )
+                        }
+                        drawLine(Color(0x2494C5FF), Offset(0f, h / 2f), Offset(w, h / 2f), 1f)
+                        drawLine(Color(0x2494C5FF), Offset(w / 2f, 0f), Offset(w / 2f, h), 1f)
+
+                        // Center location beacon
+                        drawCircle(Color(0x35FB7185), radius = 16f, center = center)
+                        drawCircle(Color(0xFFFB7185), radius = 4.5f, center = center)
 
                         // Storm cells overlay
                         bundle?.trackedStormCells.orEmpty().forEach { cell ->
                             val cx = (((cell.longitude - (centerLon - spanDeg)) / (spanDeg * 2.0)) * w).toFloat()
                             val cy = ((((centerLat + spanDeg) - cell.latitude) / (spanDeg * 2.0)) * h).toFloat()
                             if (cx in 0f..w && cy in 0f..h) {
-                                drawCircle(AlertCrimson.copy(alpha = 0.30f), radius = 26f, center = Offset(cx, cy))
-                                drawCircle(AlertCrimson, radius = 6f, center = Offset(cx, cy))
+                                drawCircle(Color(0x44FB7185), radius = 26f, center = Offset(cx, cy))
+                                drawCircle(Color(0xFFFB7185), radius = 6f, center = Offset(cx, cy))
                             }
                         }
 
@@ -249,16 +290,18 @@ fun RadarDesktopScreen(
                             }
                             val isSelected = st.stationId == selectedStation?.stationId
                             if (isSelected) {
-                                drawCircle(Color.White.copy(alpha = 0.9f), radius = 14f, center = Offset(px, py), style = Stroke(width = 3f))
+                                drawCircle(Color(0x44FBBF24), radius = 18f, center = Offset(px, py))
+                                drawCircle(Color(0xFFFBBF24), radius = 12f, center = Offset(px, py), style = Stroke(width = 2.4f))
                             }
-                            drawCircle(pinColor, radius = if (isSelected) 10f else 7.5f, center = Offset(px, py))
+                            drawCircle(pinColor, radius = if (isSelected) 7.5f else 5.5f, center = Offset(px, py))
                         }
                     }
 
-                    // Legend overlay
+                    // Floating HUD Top-Left: Pin Legend
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = DeepObsidian.copy(alpha = 0.85f),
+                        color = Color(0xCC0A111E),
+                        border = BorderStroke(1.dp, Color(0x3394C5FF)),
                         modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                     ) {
                         Row(
@@ -271,130 +314,243 @@ fun RadarDesktopScreen(
                             PinLegend("METAR / Model", PinMetarModel)
                         }
                     }
-                }
-            }
 
-            // Playback controls
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    FilledTonalIconButton(
-                        onClick = { isPlaying = !isPlaying },
-                        enabled = frames.size > 1
+                    // Floating HUD Top-Right: dBZ Reflectivity Gradient Legend
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xCC0A111E),
+                        border = BorderStroke(1.dp, Color(0x3394C5FF)),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                     ) {
-                        Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Play/Pause")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("dBZ", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                            Box(
+                                modifier = Modifier
+                                    .width(84.dp)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xFF0EA5E9),
+                                                Color(0xFF22C55E),
+                                                Color(0xFFEAB308),
+                                                Color(0xFFEF4444)
+                                            )
+                                        )
+                                    )
+                            )
+                            Text("55+", style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+                        }
                     }
-                    Slider(
-                        value = frameIndex.toFloat(),
-                        onValueChange = { frameIndex = it.roundToInt().coerceIn(0, (frames.size - 1).coerceAtLeast(0)) },
-                        valueRange = 0f..(frames.size - 1).coerceAtLeast(1).toFloat(),
-                        modifier = Modifier.weight(1f),
-                        enabled = frames.size > 1
-                    )
-                    Text(
-                        if (currentFrame == null) "No radar frames"
-                        else if (currentFrame.isNowcast) "Nowcast +${(frameIndex + 1)}"
-                        else "Frame ${frameIndex + 1}/${frames.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = PixelWarmSand
-                    )
+
+                    // Floating HUD Bottom: Translucent Scrubber Playback Bar
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xD90A111E),
+                        border = BorderStroke(1.dp, Color(0x3394C5FF)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = t.accent,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = frames.size > 1) { isPlaying = !isPlaying }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        tint = t.onAccentButton,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Slider(
+                                value = frameIndex.toFloat(),
+                                onValueChange = { frameIndex = it.roundToInt().coerceIn(0, (frames.size - 1).coerceAtLeast(0)) },
+                                valueRange = 0f..(frames.size - 1).coerceAtLeast(1).toFloat(),
+                                modifier = Modifier.weight(1f),
+                                enabled = frames.size > 1
+                            )
+                            Text(
+                                if (currentFrame == null) "No frames"
+                                else if (currentFrame.isNowcast) "Nowcast +${frameIndex + 1}"
+                                else "Frame ${frameIndex + 1}/${frames.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFE2E8F0)
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Right: Station Inspector Side Panel
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.weight(0.95f).fillMaxHeight()
+        // Right: Station Inspector Dock
+        SkyPulseCard(
+            modifier = Modifier.weight(0.95f).fillMaxHeight(),
+            contentPadding = PaddingValues(18.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Station Inspector", style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SkyPulseSectionTitle(title = "Station Inspector")
+                    selectedStation?.let { st ->
+                        val q = state.stationQualityMap[st.stationId]
+                        SkyPulseBadge(
+                            text = q?.qualityLevel?.label ?: "Live",
+                            textColor = t.good,
+                            backgroundColor = t.goodSoft,
+                            borderColor = t.goodBorder
+                        )
+                    }
+                }
 
                 if (selectedStation == null) {
-                    Text("No stations loaded for this area yet.", style = MaterialTheme.typography.bodyMedium)
+                    Text("No stations loaded for this area yet.", style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
                 } else {
                     val quality = state.stationQualityMap[selectedStation.stationId]
                     val consensusTemp = bundle?.consensus?.temperatureC ?: selectedStation.temperatureC
                     val deltaC = selectedStation.temperatureC - consensusTemp
 
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(selectedStation.stationName, style = MaterialTheme.typography.titleMedium, color = PixelWarmPeach)
-                            Text(
-                                "${selectedStation.stationId} • ${selectedStation.sourceType.name.replace('_', ' ')}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    SkyPulseSubCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Text(
+                            selectedStation.stationName,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = if (t.preferMonoNumbers) TelemetryMonoFamily else BodyFontFamily
+                            ),
+                            color = t.textPrimary
+                        )
+                        Text(
+                            "${selectedStation.stationId} • ${selectedStation.sourceType.name.replace('_', ' ')}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = t.textMuted
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
                             Text(
                                 WeatherFormatters.formatTempWithUnit(selectedStation.temperatureC, state.useFahrenheit),
-                                style = MaterialTheme.typography.headlineLarge
+                                style = MaterialTheme.typography.displaySmall.copy(fontFamily = TelemetryMonoFamily),
+                                color = t.accentText
                             )
-                            Text(
-                                "Delta vs Consensus: ${String.format(Locale.US, "%+.1f°C", deltaC)} • Quality: ${quality?.qualityLevel?.label ?: "Good"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TelemetryMint
+                            SkyPulseBadge(
+                                text = "Delta ${String.format(Locale.US, "%+.1f°C", deltaC)}",
+                                textColor = if (deltaC < 0) t.info else t.warn,
+                                backgroundColor = if (deltaC < 0) t.infoSoft else t.warnSoft
                             )
-                            quality?.reason?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            selectedStation.humidityPercent?.let { Text("Humidity: $it%", style = MaterialTheme.typography.bodySmall) }
-                            selectedStation.windSpeedKmh?.let { Text("Wind: ${WeatherFormatters.formatWind(it, state.useMph)}", style = MaterialTheme.typography.bodySmall) }
-                            selectedStation.pressureHpa?.let { Text("Pressure: ${it.roundToInt()} hPa", style = MaterialTheme.typography.bodySmall) }
-                            selectedStation.distanceKm?.let { Text("Distance: ${String.format(Locale.US, "%.1f km", it)}", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        quality?.reason?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = t.textSecondary)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = t.divider)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            InspectorStat("Humidity", selectedStation.humidityPercent?.let { "$it%" } ?: "--")
+                            InspectorStat("Wind", selectedStation.windSpeedKmh?.let { WeatherFormatters.formatWind(it, state.useMph) } ?: "--")
+                            InspectorStat("Distance", selectedStation.distanceKm?.let { String.format(Locale.US, "%.1f km", it) } ?: "--")
                         }
                     }
 
-                    // Live source weight slider
+                    // Live Consensus Weight Calibration Slider
                     val currentWeight = state.weights.weightFor(selectedStation).toFloat()
-                    Text("Source Consensus Weight: ${String.format(Locale.US, "%.2fx", currentWeight)}", style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = currentWeight,
-                        onValueChange = { newW ->
-                            val w = newW.toDouble()
-                            val updated = when {
-                                selectedStation.sourceType == StationSourceType.PERSONAL_STATION -> state.weights.copy(personalStationWeight = w)
-                                selectedStation.sourceType == StationSourceType.GROUND_METAR -> state.weights.copy(metarWeight = w)
-                                selectedStation.sourceType == StationSourceType.COMMUNITY_PWS -> state.weights.copy(communityWeight = w)
-                                selectedStation.stationId.contains("ECMWF", true) -> state.weights.copy(ecmwfWeight = w)
-                                selectedStation.stationId.contains("GFS", true) -> state.weights.copy(gfsWeight = w)
-                                else -> state.weights.copy(iconWeight = w)
-                            }
-                            controller.updateWeights(updated)
-                        },
-                        valueRange = 0f..3f
-                    )
+                    SkyPulseSubCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Source Consensus Weight", style = MaterialTheme.typography.labelLarge, color = t.textSecondary)
+                            Text(
+                                String.format(Locale.US, "%.2fx", currentWeight),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = TelemetryMonoFamily),
+                                color = t.accentText
+                            )
+                        }
+                        Slider(
+                            value = currentWeight,
+                            onValueChange = { newW ->
+                                val w = newW.toDouble()
+                                val updated = when {
+                                    selectedStation.sourceType == StationSourceType.PERSONAL_STATION -> state.weights.copy(personalStationWeight = w)
+                                    selectedStation.sourceType == StationSourceType.GROUND_METAR -> state.weights.copy(metarWeight = w)
+                                    selectedStation.sourceType == StationSourceType.COMMUNITY_PWS -> state.weights.copy(communityWeight = w)
+                                    selectedStation.stationId.contains("ECMWF", true) -> state.weights.copy(ecmwfWeight = w)
+                                    selectedStation.stationId.contains("GFS", true) -> state.weights.copy(gfsWeight = w)
+                                    else -> state.weights.copy(iconWeight = w)
+                                }
+                                controller.updateWeights(updated)
+                            },
+                            valueRange = 0f..3f
+                        )
+                    }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("All Nearby Stations (${stations.size})", style = MaterialTheme.typography.titleSmall)
-                stations.forEach { st ->
-                    val isSel = st.stationId == selectedStation?.stationId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                            .clickable { controller.selectRadarStation(st.stationId) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(st.stationName, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                        Text(WeatherFormatters.formatTempWithUnit(st.temperatureC, state.useFahrenheit), style = MaterialTheme.typography.labelMedium)
+                HorizontalDivider(color = t.divider)
+                Text(
+                    "All Nearby Stations (${stations.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = t.textMuted
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    stations.forEach { st ->
+                        val isSel = st.stationId == selectedStation?.stationId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(t.subRadius))
+                                .background(if (isSel) t.accentSoft else Color.Transparent)
+                                .border(1.dp, if (isSel) t.accentBorder else Color.Transparent, RoundedCornerShape(t.subRadius))
+                                .clickable { controller.selectRadarStation(st.stationId) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                st.stationName,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = if (t.preferMonoNumbers) TelemetryMonoFamily else BodyFontFamily,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = if (isSel) t.accentText else t.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                WeatherFormatters.formatTempWithUnit(st.temperatureC, state.useFahrenheit),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isSel) t.accentText else t.textSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -403,10 +559,19 @@ fun RadarDesktopScreen(
 }
 
 @Composable
+private fun InspectorStat(label: String, value: String) {
+    val t = LocalSkyPulseTokens.current
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = t.textMuted)
+        Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFamily = TelemetryMonoFamily), color = t.textPrimary)
+    }
+}
+
+@Composable
 private fun PinLegend(label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = IceWhite)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE2E8F0))
     }
 }
 

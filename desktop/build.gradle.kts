@@ -37,7 +37,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
             packageName = "SkyPulse Weather"
-            packageVersion = "1.1.0"
+            packageVersion = "1.4.0"
             description = "Privacy-first multi-station consensus weather dashboard for Windows & Linux"
             vendor = "SkyPulse Weather"
 
@@ -47,6 +47,7 @@ compose.desktop {
                 shortcut = true
                 dirChooser = true
                 upgradeUuid = "9a6f4c1e-7b2d-4e3a-9c5b-8d1f2e3a4b5c"
+                iconFile.set(project.file("src/main/resources/icons/skypulse.ico"))
             }
 
             linux {
@@ -55,6 +56,7 @@ compose.desktop {
                 menuGroup = "Utility"
                 appCategory = "Utility"
                 shortcut = true
+                iconFile.set(project.file("src/main/resources/icons/skypulse.png"))
             }
         }
     }

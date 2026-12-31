@@ -10,17 +10,13 @@ import com.example.data.weather.SecureAiKeyStore
 import com.example.data.weather.SecureCommunityCredentialStore
 import com.example.data.weather.SecureMeshPassphraseStore
 import com.example.data.weather.SecurePwsCredentialStore
-import com.example.desktop.platform.CloudSyncedPreferences
-import com.example.desktop.platform.DesktopAuthSession
-import com.example.desktop.platform.DesktopCloudSyncConfig
-import com.example.desktop.platform.DesktopFirestoreSyncClient
-import com.example.desktop.platform.DesktopGoogleAuthClient
+import com.example.desktop.platform.DesktopDeviceSync
 import com.example.desktop.platform.DesktopLocalTuningStore
 import com.example.desktop.platform.DesktopOfflineWeatherCache
 import com.example.desktop.platform.DesktopOs
 import com.example.desktop.platform.DesktopPlatform
+import com.example.desktop.platform.DeviceSyncBundle
 import com.example.desktop.platform.GitHubUpdateChecker
-import com.example.desktop.platform.SecureDesktopAuthStore
 import com.example.desktop.platform.UpdateCheckResult
 import com.example.desktop.platform.WindowsAppDataPaths
 import com.example.desktop.platform.WindowsDpapiSecretStore
@@ -226,54 +222,50 @@ class WindowsDesktopPlatformAndSecurityTest {
     }
 
     @Test
-    fun googleAuthAndFirestoreSync_handlePkceEncodingAndEncryptedSessionWipe() {
-        val verifier = DesktopGoogleAuthClient.generateCodeVerifier()
-        val challenge = DesktopGoogleAuthClient.computeCodeChallengeS256(verifier)
-        assertTrue(verifier.length >= 43)
-        assertTrue(challenge.isNotBlank())
-        assertFalse(challenge.contains("="))
-
-        val authUrl = DesktopGoogleAuthClient.buildAuthorizationUrl(
-            clientId = "123456.apps.googleusercontent.com",
-            redirectUri = "http://127.0.0.1:54321/callback",
-            codeChallenge = challenge,
-            state = "csrfState123"
+    fun deviceSync_encryptsRoundTripsRejectsWrongPassphraseAndMergesCities() {
+        val bundle = DeviceSyncBundle(
+            savedLocations = listOf(
+                com.example.data.weather.GeoLocation("Seattle", "Washington", "United States", 47.61, -122.33),
+                com.example.data.weather.GeoLocation("Denver", "Colorado", "United States", 39.74, -104.99)
+            ),
+            useFahrenheit = false,
+            useMph = false,
+            darkTheme = true,
+            autoCheckUpdates = true
         )
-        assertTrue(authUrl.startsWith("https://accounts.google.com/o/oauth2/v2/auth"))
-        assertTrue(authUrl.contains("code_challenge_method=S256"))
-        assertTrue(authUrl.contains("state=csrfState123"))
 
-        val parsed = DesktopGoogleAuthClient.parseCallbackQuery("GET /callback?code=abc123&state=csrfState123 HTTP/1.1")
-        assertEquals("abc123", parsed["code"])
-        assertEquals("csrfState123", parsed["state"])
+        val codeRes = DesktopDeviceSync.encryptToSyncCode(bundle, "my-sync-pass")
+        assertTrue(codeRes.isSuccess)
+        val syncCode = codeRes.getOrThrow()
+        assertTrue(syncCode.startsWith(DesktopDeviceSync.SYNC_PREFIX))
+        assertFalse(syncCode.contains("Seattle"))
+        assertFalse(syncCode.contains("Denver"))
 
-        val prefDoc = DesktopFirestoreSyncClient.encodePreferencesDocument(
-            uid = "uid-test-1",
-            prefs = CloudSyncedPreferences(useFahrenheit = false, useMph = false, voiceAutoRead = true, alertLevel = "SEVERE")
+        val decodedRes = DesktopDeviceSync.decryptFromSyncCode(syncCode, "my-sync-pass")
+        assertTrue(decodedRes.isSuccess)
+        val decoded = decodedRes.getOrThrow()
+        assertEquals(2, decoded.savedLocations.size)
+        assertEquals("Seattle", decoded.savedLocations[0].name)
+        assertEquals(false, decoded.useFahrenheit)
+        assertEquals(false, decoded.useMph)
+
+        assertTrue(DesktopDeviceSync.decryptFromSyncCode(syncCode, "wrong-pass").isFailure)
+
+        val tampered = syncCode.dropLast(2) + (if (syncCode.endsWith("AA")) "BB" else "AA")
+        assertTrue(DesktopDeviceSync.decryptFromSyncCode(tampered, "my-sync-pass").isFailure)
+
+        val existing = listOf(
+            com.example.data.weather.GeoLocation("Seattle", "Washington", "United States", 47.61, -122.33)
         )
-        val parsedPrefs = DesktopFirestoreSyncClient.parsePreferencesFields(prefDoc.getJSONObject("fields"))
-        assertEquals(false, parsedPrefs.useFahrenheit)
-        assertEquals(false, parsedPrefs.useMph)
-        assertEquals(true, parsedPrefs.voiceAutoRead)
-        assertEquals("SEVERE", parsedPrefs.alertLevel)
+        val merged = DesktopDeviceSync.mergeLocations(existing, decoded.savedLocations)
+        assertEquals(2, merged.size)
 
-        val loc = com.example.data.weather.GeoLocation("Seattle", "Washington", "United States", 47.61, -122.33)
-        val locDoc = DesktopFirestoreSyncClient.encodeLocationDocument("uid-test-1", loc)
-        val parsedLoc = DesktopFirestoreSyncClient.parseLocationFields(locDoc.getJSONObject("fields"))
-        assertNotNull(parsedLoc)
-        assertEquals("Seattle", parsedLoc!!.name)
-        assertEquals(47.61, parsedLoc.latitude, 0.001)
-
-        // Verify encrypted auth store round-trip & wipe
-        val paths = WindowsAppDataPaths.createTempForTest("skypulse-auth-")
-        val authStore = SecureDesktopAuthStore(WindowsDpapiSecretStore(paths))
-        assertTrue(authStore.saveConfig(DesktopCloudSyncConfig("cid", "key", "proj", "(default)")))
-        assertTrue(authStore.saveSession(DesktopAuthSession("uid-1", "id-tok", "ref-tok", Long.MAX_VALUE, "Google Account")))
-        assertEquals("uid-1", authStore.loadSession()?.uid)
-        assertEquals("proj", authStore.loadConfig().firebaseProjectId)
-        authStore.clearAll()
-        assertNull(authStore.loadSession())
-        assertFalse(authStore.loadConfig().isConfigured)
+        val tempFile = java.io.File.createTempFile("skypulse-sync-test-", ".skypulse")
+        tempFile.deleteOnExit()
+        assertTrue(DesktopDeviceSync.exportToFile(tempFile, bundle, "file-pass").isSuccess)
+        val fromFile = DesktopDeviceSync.importFromFile(tempFile, "file-pass")
+        assertTrue(fromFile.isSuccess)
+        assertEquals(2, fromFile.getOrThrow().savedLocations.size)
     }
 
     @Test
@@ -368,5 +360,24 @@ class WindowsDesktopPlatformAndSecurityTest {
         assertEquals("skypulse-weather_1.3.0-1_amd64.deb", linuxInfo.linuxAssetName)
         assertEquals("skypulse-weather_1.3.0-1_amd64.deb", linuxInfo.assetFor(DesktopOs.LINUX)?.second)
         assertTrue(linuxInfo.assetFor(DesktopOs.LINUX)!!.first.endsWith(".deb"))
+    }
+
+    @Test
+    fun visualThemePreference_persistsAllThreeThemesAndMapsTokensCleanly() {
+        val paths = WindowsAppDataPaths.createTempForTest("skypulse-theme-")
+        val tuning = DesktopLocalTuningStore(WindowsJsonStore(paths.settingsFile))
+
+        assertNull(tuning.loadVisualThemeName())
+        com.example.desktop.ui.theme.DesktopVisualTheme.entries.forEach { theme ->
+            tuning.saveVisualThemeName(theme.name)
+            assertEquals(theme.name, tuning.loadVisualThemeName())
+            val tokens = com.example.desktop.ui.theme.tokensForTheme(theme)
+            assertEquals(theme, tokens.theme)
+        }
+        assertTrue(com.example.desktop.ui.theme.DesktopVisualTheme.ATMOSPHERIC_GLASS.isDark)
+        assertTrue(com.example.desktop.ui.theme.DesktopVisualTheme.AERO_TELEMETRY.isDark)
+        assertFalse(com.example.desktop.ui.theme.DesktopVisualTheme.DAYLIGHT_NORDIC.isDark)
+
+        paths.wipeAllFiles()
     }
 }

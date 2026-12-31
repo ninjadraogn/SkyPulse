@@ -47,18 +47,15 @@ import com.example.data.weather.WeatherApiClient
 import com.example.data.weather.WeatherBundle
 import com.example.data.weather.WidgetSnapshotBuilder
 import com.example.data.weather.WidgetWeatherSnapshot
+import com.example.desktop.platform.AppIconStyle
 import com.example.desktop.platform.AppUpdateInfo
-import com.example.desktop.platform.CloudSyncedPreferences
-import com.example.desktop.platform.DesktopAuthSession
-import com.example.desktop.platform.DesktopCloudSyncConfig
-import com.example.desktop.platform.DesktopFirestoreSyncClient
-import com.example.desktop.platform.DesktopGoogleAuthClient
+import com.example.desktop.platform.DesktopDeviceSync
 import com.example.desktop.platform.DesktopLocalTuningStore
 import com.example.desktop.platform.DesktopOfflineWeatherCache
 import com.example.desktop.platform.DesktopPlatform
+import com.example.desktop.platform.DeviceSyncBundle
 import com.example.desktop.platform.GitHubUpdateChecker
 import com.example.desktop.platform.SKYPULSE_DESKTOP_VERSION
-import com.example.desktop.platform.SecureDesktopAuthStore
 import com.example.desktop.platform.UpdateCheckResult
 import com.example.desktop.platform.WindowsAppDataPaths
 import com.example.desktop.platform.WindowsAudioAndSpeechEngine
@@ -66,6 +63,7 @@ import com.example.desktop.platform.WindowsDpapiSecretStore
 import com.example.desktop.platform.WindowsJsonStore
 import com.example.desktop.platform.WindowsLocationProvider
 import com.example.desktop.platform.WindowsToastNotifier
+import com.example.desktop.ui.theme.DesktopVisualTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -142,7 +140,9 @@ data class SkyPulseDesktopUiState(
     // Display, Widget & Optional AI
     val useFahrenheit: Boolean = true,
     val useMph: Boolean = true,
+    val visualTheme: DesktopVisualTheme = DesktopVisualTheme.ATMOSPHERIC_GLASS,
     val darkTheme: Boolean = true,
+    val appIconStyle: AppIconStyle = AppIconStyle.LIGHT,
     val showMiniWidget: Boolean = false,
     val aiEnabled: Boolean = false,
     val aiHasApiKey: Boolean = false,
@@ -157,12 +157,9 @@ data class SkyPulseDesktopUiState(
     val updateStatusMessage: String? = null,
     val updateBannerDismissed: Boolean = false,
 
-    // Google Sign-In & Cross-Device Cloud Sync (Android <-> Windows <-> Linux)
-    val cloudSyncConfig: DesktopCloudSyncConfig = DesktopCloudSyncConfig(),
-    val authSession: DesktopAuthSession? = null,
-    val isSigningIn: Boolean = false,
-    val isSyncingCloud: Boolean = false,
-    val cloudSyncStatusMessage: String? = null
+    // Cross-Device Encrypted Sync (Sync Code & .skypulse Backup File — Android / Windows / Linux)
+    val lastGeneratedSyncCode: String? = null,
+    val deviceSyncStatusMessage: String? = null
 ) {
     val activeUnacknowledgedAlerts: List<SevereAlert>
         get() = bundle?.alerts?.filterNot {
@@ -198,7 +195,6 @@ class SkyPulseDesktopController(
     val pwsCredentialStore = SecurePwsCredentialStore(secretStore)
     val aiKeyStore = SecureAiKeyStore(secretStore)
     val meshPassphraseStore = SecureMeshPassphraseStore(secretStore)
-    val authStore = SecureDesktopAuthStore(secretStore)
 
     val apiClient = WeatherApiClient()
     val pwsClient = PersonalWeatherStationClient()
@@ -219,15 +215,16 @@ class SkyPulseDesktopController(
         if (_state.value.autoCheckUpdates) {
             checkForUpdates(manual = false)
         }
-        if (_state.value.authSession != null && _state.value.cloudSyncConfig.isConfigured) {
-            syncWithCloud(manual = false)
-        }
     }
 
     private fun loadInitialState(): SkyPulseDesktopUiState {
         val saved = tuningStore.loadSavedLocations()
         val selected = saved.firstOrNull() ?: WindowsLocationProvider.defaultFallbackCity
         val cached = offlineCache.loadBundleFor(selected) ?: offlineCache.loadMostRecent()
+        val savedDark = tuningStore.loadDarkTheme()
+        val savedVisual = tuningStore.loadVisualThemeName()
+            ?.let { raw -> DesktopVisualTheme.entries.firstOrNull { it.name == raw } }
+            ?: if (savedDark) DesktopVisualTheme.ATMOSPHERIC_GLASS else DesktopVisualTheme.DAYLIGHT_NORDIC
         return SkyPulseDesktopUiState(
             savedLocations = saved,
             selectedLocation = selected,
@@ -252,12 +249,12 @@ class SkyPulseDesktopController(
             meshHasPassphrase = meshPassphraseStore.hasPassphrase(),
             useFahrenheit = tuningStore.loadUseFahrenheit(),
             useMph = tuningStore.loadUseMph(),
-            darkTheme = tuningStore.loadDarkTheme(),
+            visualTheme = savedVisual,
+            darkTheme = savedVisual.isDark,
+            appIconStyle = tuningStore.loadAppIconStyle(),
             aiEnabled = tuningStore.loadAiEnabled(),
             aiHasApiKey = aiKeyStore.hasApiKey(),
-            autoCheckUpdates = tuningStore.loadAutoCheckUpdates(),
-            cloudSyncConfig = authStore.loadConfig(),
-            authSession = authStore.loadSession()
+            autoCheckUpdates = tuningStore.loadAutoCheckUpdates()
         )
     }
 
@@ -462,7 +459,6 @@ class SkyPulseDesktopController(
             )
         }
         refreshWeather(forceRefresh = true)
-        if (_state.value.authSession != null) syncWithCloud(manual = false)
     }
 
     fun removeSavedLocation(location: GeoLocation) {
@@ -799,7 +795,6 @@ class SkyPulseDesktopController(
             val plan = st.bundle?.let { OutdoorWindowPlannerEngine.evaluate(it.hourly, value, st.useMph) }
             st.copy(useFahrenheit = value, outdoorPlan = plan)
         }
-        pushPreferencesIfSignedIn()
     }
 
     fun setUseMph(value: Boolean) {
@@ -808,12 +803,31 @@ class SkyPulseDesktopController(
             val plan = st.bundle?.let { OutdoorWindowPlannerEngine.evaluate(it.hourly, st.useFahrenheit, value) }
             st.copy(useMph = value, outdoorPlan = plan)
         }
-        pushPreferencesIfSignedIn()
+    }
+
+    fun setVisualTheme(theme: DesktopVisualTheme) {
+        tuningStore.saveVisualThemeName(theme.name)
+        tuningStore.saveDarkTheme(theme.isDark)
+        _state.update { it.copy(visualTheme = theme, darkTheme = theme.isDark) }
+        val style = _state.value.appIconStyle
+        if (style == AppIconStyle.MATCH_THEME) {
+            DesktopPlatform.syncLinuxUserLauncherIcon(style, theme.isDark)
+        }
     }
 
     fun setDarkTheme(value: Boolean) {
-        tuningStore.saveDarkTheme(value)
-        _state.update { it.copy(darkTheme = value) }
+        val nextTheme = if (value) {
+            if (_state.value.visualTheme.isDark) _state.value.visualTheme else DesktopVisualTheme.ATMOSPHERIC_GLASS
+        } else {
+            DesktopVisualTheme.DAYLIGHT_NORDIC
+        }
+        setVisualTheme(nextTheme)
+    }
+
+    fun setAppIconStyle(style: AppIconStyle) {
+        tuningStore.saveAppIconStyle(style)
+        _state.update { it.copy(appIconStyle = style) }
+        DesktopPlatform.syncLinuxUserLauncherIcon(style, _state.value.darkTheme)
     }
 
     fun setAiEnabled(enabled: Boolean) {
@@ -939,159 +953,136 @@ class SkyPulseDesktopController(
         }
     }
 
-    // --- Google Sign-In & Cross-Device Cloud Sync (Android <-> Windows <-> Linux) ---
+    // --- Cross-Device Encrypted Sync (Zero-Account Sync Code & .skypulse Backup File) ---
 
-    fun saveCloudSyncConfig(config: DesktopCloudSyncConfig) {
-        val norm = config.normalized()
-        authStore.saveConfig(norm)
-        _state.update {
-            it.copy(
-                cloudSyncConfig = norm,
-                cloudSyncStatusMessage = if (norm.isConfigured) {
-                    "Cloud sync configuration saved securely."
-                } else {
-                    "Enter Google OAuth Client ID, Firebase Web API Key, and Project ID."
-                }
-            )
-        }
-    }
-
-    fun signInWithGoogle() {
-        val cfg = _state.value.cloudSyncConfig
-        if (!cfg.isConfigured) {
-            _state.update {
-                it.copy(cloudSyncStatusMessage = "Save your Google OAuth Client ID, Firebase Web API Key, and Project ID first.")
-            }
-            return
-        }
-        if (_state.value.isSigningIn) return
-        scope.launch {
-            _state.update { it.copy(isSigningIn = true, cloudSyncStatusMessage = "Opening browser for Google Sign-In...") }
-            val result = DesktopGoogleAuthClient.signInInteractive(cfg)
-            result.onSuccess { session ->
-                authStore.saveSession(session)
-                _state.update {
-                    it.copy(
-                        isSigningIn = false,
-                        authSession = session,
-                        cloudSyncStatusMessage = "Signed in — syncing saved cities & preferences..."
-                    )
-                }
-                syncWithCloud(manual = true)
-            }.onFailure { err ->
-                _state.update {
-                    it.copy(
-                        isSigningIn = false,
-                        cloudSyncStatusMessage = err.message ?: "Google Sign-In failed."
-                    )
-                }
-            }
-        }
-    }
-
-    fun signOutGoogle() {
-        authStore.clearSession()
-        _state.update {
-            it.copy(
-                authSession = null,
-                cloudSyncStatusMessage = "Signed out. Local data remains on this device."
-            )
-        }
-    }
-
-    fun syncWithCloud(manual: Boolean = true) {
+    private fun buildDeviceSyncBundle(): DeviceSyncBundle {
         val st = _state.value
-        val cfg = st.cloudSyncConfig
-        val existingSession = st.authSession ?: return
-        if (!cfg.isConfigured || st.isSyncingCloud) return
-
-        scope.launch {
-            _state.update {
-                it.copy(
-                    isSyncingCloud = true,
-                    cloudSyncStatusMessage = if (manual) "Syncing with Google Cloud Firestore..." else it.cloudSyncStatusMessage
-                )
-            }
-            val validSession = if (existingSession.isExpired) {
-                DesktopGoogleAuthClient.refreshSession(cfg, existingSession).getOrElse {
-                    authStore.clearSession()
-                    _state.update {
-                        it.copy(
-                            isSyncingCloud = false,
-                            authSession = null,
-                            cloudSyncStatusMessage = "Session expired — please sign in with Google again."
-                        )
-                    }
-                    return@launch
-                }.also { refreshed -> authStore.saveSession(refreshed) }
-            } else {
-                existingSession
-            }
-
-            val localPrefs = CloudSyncedPreferences(
-                useFahrenheit = st.useFahrenheit,
-                useMph = st.useMph,
-                voiceAutoRead = st.stormAudioConfig.speakAlertsAloud,
-                alertLevel = "ALL"
-            )
-            val syncRes = DesktopFirestoreSyncClient.syncAll(
-                config = cfg,
-                session = validSession,
-                localLocations = st.savedLocations,
-                localPreferences = localPrefs
-            )
-            syncRes.onSuccess { res ->
-                tuningStore.saveSavedLocations(res.mergedLocations)
-                res.preferences?.let { p ->
-                    tuningStore.saveUseFahrenheit(p.useFahrenheit)
-                    tuningStore.saveUseMph(p.useMph)
-                }
-                _state.update {
-                    it.copy(
-                        isSyncingCloud = false,
-                        authSession = validSession,
-                        savedLocations = res.mergedLocations,
-                        useFahrenheit = res.preferences?.useFahrenheit ?: it.useFahrenheit,
-                        useMph = res.preferences?.useMph ?: it.useMph,
-                        cloudSyncStatusMessage = "Synced (${res.pulledLocations} pulled, ${res.pushedLocations} pushed)."
-                    )
-                }
-            }.onFailure { err ->
-                _state.update {
-                    it.copy(
-                        isSyncingCloud = false,
-                        cloudSyncStatusMessage = if (manual) "Sync failed: ${err.message}" else null
-                    )
-                }
-            }
-        }
+        return DeviceSyncBundle(
+            savedLocations = st.savedLocations,
+            useFahrenheit = st.useFahrenheit,
+            useMph = st.useMph,
+            darkTheme = st.darkTheme,
+            forecastSource = st.forecastSource,
+            summaryTone = st.summaryTone,
+            radarPalette = st.radarPalette,
+            weights = st.weights,
+            enabledCommunityNetworks = st.enabledCommunityNetworks,
+            alertScheduleConfig = st.alertScheduleConfig,
+            autoCheckUpdates = st.autoCheckUpdates
+        )
     }
 
-    private fun pushPreferencesIfSignedIn() {
-        val st = _state.value
-        val session = st.authSession ?: return
-        val cfg = st.cloudSyncConfig
-        if (!cfg.isConfigured) return
-        scope.launch {
-            val active = if (session.isExpired) {
-                DesktopGoogleAuthClient.refreshSession(cfg, session).getOrNull()?.also {
-                    authStore.saveSession(it)
-                    _state.update { cur -> cur.copy(authSession = it) }
-                } ?: return@launch
-            } else {
-                session
+    private fun applyDeviceSyncBundle(bundle: DeviceSyncBundle): Int {
+        val mergedCities = DesktopDeviceSync.mergeLocations(_state.value.savedLocations, bundle.savedLocations)
+        val addedCount = mergedCities.size - _state.value.savedLocations.size
+        tuningStore.saveSavedLocations(mergedCities)
+        tuningStore.saveUseFahrenheit(bundle.useFahrenheit)
+        tuningStore.saveUseMph(bundle.useMph)
+        tuningStore.saveDarkTheme(bundle.darkTheme)
+        tuningStore.saveForecastSource(bundle.forecastSource)
+        tuningStore.saveSummaryTone(bundle.summaryTone)
+        tuningStore.saveRadarPalette(bundle.radarPalette)
+        tuningStore.saveWeights(bundle.weights)
+        tuningStore.saveEnabledCommunityNetworks(bundle.enabledCommunityNetworks)
+        tuningStore.saveAlertScheduleConfig(bundle.alertScheduleConfig)
+        tuningStore.saveAutoCheckUpdates(bundle.autoCheckUpdates)
+
+        val syncedVisual = if (bundle.darkTheme) {
+            if (_state.value.visualTheme.isDark) _state.value.visualTheme else DesktopVisualTheme.ATMOSPHERIC_GLASS
+        } else {
+            DesktopVisualTheme.DAYLIGHT_NORDIC
+        }
+        tuningStore.saveVisualThemeName(syncedVisual.name)
+        _state.update { st ->
+            val updatedBundle = st.bundle?.let { recomputeConsensus(it, bundle.weights) }
+            val updatedPlan = updatedBundle?.let {
+                OutdoorWindowPlannerEngine.evaluate(it.hourly, bundle.useFahrenheit, bundle.useMph)
             }
-            DesktopFirestoreSyncClient.pushPreferencesOnly(
-                config = cfg,
-                session = active,
-                prefs = CloudSyncedPreferences(
-                    useFahrenheit = st.useFahrenheit,
-                    useMph = st.useMph,
-                    voiceAutoRead = st.stormAudioConfig.speakAlertsAloud,
-                    alertLevel = "ALL"
-                )
+            st.copy(
+                savedLocations = mergedCities,
+                useFahrenheit = bundle.useFahrenheit,
+                useMph = bundle.useMph,
+                visualTheme = syncedVisual,
+                darkTheme = bundle.darkTheme,
+                forecastSource = bundle.forecastSource,
+                summaryTone = bundle.summaryTone,
+                radarPalette = bundle.radarPalette,
+                weights = bundle.weights,
+                enabledCommunityNetworks = bundle.enabledCommunityNetworks,
+                alertScheduleConfig = bundle.alertScheduleConfig,
+                autoCheckUpdates = bundle.autoCheckUpdates,
+                bundle = updatedBundle,
+                outdoorPlan = updatedPlan
             )
         }
+        return addedCount
+    }
+
+    fun generateSyncCode(passphrase: String): String? {
+        return DesktopDeviceSync.encryptToSyncCode(buildDeviceSyncBundle(), passphrase).fold(
+            onSuccess = { code ->
+                AppDebugLogger.info(DebugCategory.WEATHER, "Generated encrypted cross-device sync code (${code.length} chars)")
+                _state.update {
+                    it.copy(
+                        lastGeneratedSyncCode = code,
+                        deviceSyncStatusMessage = "Sync code generated (${code.length} chars). Copy or paste it on another Windows, Linux, or Android device."
+                    )
+                }
+                code
+            },
+            onFailure = { err ->
+                _state.update { it.copy(deviceSyncStatusMessage = err.message ?: "Could not generate sync code.") }
+                null
+            }
+        )
+    }
+
+    fun importSyncCode(syncCode: String, passphrase: String): Boolean {
+        return DesktopDeviceSync.decryptFromSyncCode(syncCode, passphrase).fold(
+            onSuccess = { bundle ->
+                val added = applyDeviceSyncBundle(bundle)
+                AppDebugLogger.info(DebugCategory.WEATHER, "Imported encrypted sync code (+$added new cities)")
+                _state.update {
+                    it.copy(deviceSyncStatusMessage = "Synced successfully! Merged ${bundle.savedLocations.size} cities (+$added new) and updated settings.")
+                }
+                true
+            },
+            onFailure = { err ->
+                _state.update { it.copy(deviceSyncStatusMessage = err.message ?: "Invalid sync code or wrong passphrase.") }
+                false
+            }
+        )
+    }
+
+    fun exportSyncBackupToFile(file: java.io.File, passphrase: String): Boolean {
+        return DesktopDeviceSync.exportToFile(file, buildDeviceSyncBundle(), passphrase).fold(
+            onSuccess = {
+                AppDebugLogger.info(DebugCategory.WEATHER, "Exported encrypted sync backup file")
+                _state.update { it.copy(deviceSyncStatusMessage = "Saved encrypted backup to ${file.name}.") }
+                true
+            },
+            onFailure = { err ->
+                _state.update { it.copy(deviceSyncStatusMessage = err.message ?: "Could not export backup file.") }
+                false
+            }
+        )
+    }
+
+    fun importSyncBackupFromFile(file: java.io.File, passphrase: String): Boolean {
+        return DesktopDeviceSync.importFromFile(file, passphrase).fold(
+            onSuccess = { bundle ->
+                val added = applyDeviceSyncBundle(bundle)
+                AppDebugLogger.info(DebugCategory.WEATHER, "Imported encrypted sync backup (+$added new cities)")
+                _state.update {
+                    it.copy(deviceSyncStatusMessage = "Restored ${bundle.savedLocations.size} cities (+$added new) and settings from ${file.name}.")
+                }
+                true
+            },
+            onFailure = { err ->
+                _state.update { it.copy(deviceSyncStatusMessage = err.message ?: "Could not decrypt backup file.") }
+                false
+            }
+        )
     }
 
     /**
@@ -1106,7 +1097,6 @@ class SkyPulseDesktopController(
         pwsCredentialStore.clearAll()
         aiKeyStore.clearAll()
         meshPassphraseStore.clearAll()
-        authStore.clearAll()
         secretStore.clearAll()
         paths.wipeAllFiles()
         AppDebugLogger.clear()

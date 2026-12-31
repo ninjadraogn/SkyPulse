@@ -9,6 +9,23 @@ enum class DesktopOs {
     OTHER
 }
 
+enum class AppIconStyle(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    MATCH_THEME("Match Theme");
+
+    fun resolveEffective(darkTheme: Boolean): AppIconStyle = when (this) {
+        LIGHT -> LIGHT
+        DARK -> DARK
+        MATCH_THEME -> if (darkTheme) DARK else LIGHT
+    }
+
+    fun resourcePath(darkTheme: Boolean): String = when (resolveEffective(darkTheme)) {
+        DARK -> "icons/skypulse_dark.png"
+        LIGHT, MATCH_THEME -> "icons/skypulse.png"
+    }
+}
+
 /**
  * Runtime desktop OS detection and human-readable platform capability labels
  * so SkyPulse Weather works natively on both Windows and Linux.
@@ -91,5 +108,67 @@ object DesktopPlatform {
         DesktopOs.LINUX -> listOf(".deb", ".rpm", ".appimage", ".tar.gz")
         DesktopOs.MACOS -> listOf(".dmg", ".pkg")
         DesktopOs.OTHER -> listOf(".deb", ".rpm", ".msi", ".exe")
+    }
+
+    /**
+     * Reliably opens an HTTPS URL in the user's default browser (Firefox, Chrome, Edge, etc.)
+     * across Windows and Linux. Uses OS-native handlers first because Java's `Desktop.browse()`
+     * can silently fail with Firefox or URLs containing `&` query parameters.
+     */
+    fun openUrlInBrowser(url: String): Boolean {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("https://", ignoreCase = true)) return false
+
+        if (isWindows) {
+            // 1. rundll32 passes the raw URL directly to the default Windows browser handler (handles Firefox & '&')
+            val rundllOk = runCatching {
+                ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", cleanUrl).start()
+                true
+            }.getOrDefault(false)
+            if (rundllOk) return true
+
+            // 2. PowerShell Start-Process fallback
+            val psOk = runCatching {
+                val escaped = cleanUrl.replace("'", "''")
+                ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process '$escaped'").start()
+                true
+            }.getOrDefault(false)
+            if (psOk) return true
+        } else if (isLinux) {
+            val xdgOk = runCatching {
+                ProcessBuilder("xdg-open", cleanUrl).start()
+                true
+            }.getOrDefault(false)
+            if (xdgOk) return true
+        }
+
+        // 3. Java Desktop fallback
+        return runCatching {
+            if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
+                java.awt.Desktop.getDesktop().browse(java.net.URI(cleanUrl))
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Best-effort update of the user-level Linux hicolor launcher icon so docks/menus
+     * reflect the chosen Light/Dark SkyPulse icon without touching system directories.
+     */
+    fun syncLinuxUserLauncherIcon(style: AppIconStyle, darkTheme: Boolean) {
+        if (!isLinux) return
+        runCatching {
+            val home = System.getProperty("user.home")?.takeIf { it.isNotBlank() } ?: return
+            val resPath = style.resourcePath(darkTheme)
+            val stream = Thread.currentThread().contextClassLoader?.getResourceAsStream(resPath) ?: return
+            val targetDir = java.io.File(home, ".local/share/icons/hicolor/256x256/apps")
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val targetFile = java.io.File(targetDir, "skypulse-weather.png")
+            stream.use { input ->
+                targetFile.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
     }
 }

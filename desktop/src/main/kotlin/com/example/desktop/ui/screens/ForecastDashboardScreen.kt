@@ -1,5 +1,6 @@
 package com.example.desktop.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,21 +19,30 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.weather.*
-import com.example.desktop.platform.DesktopPlatform
+import com.example.desktop.state.DesktopNavDestination
 import com.example.desktop.state.SkyPulseDesktopController
 import com.example.desktop.state.SkyPulseDesktopUiState
 import com.example.desktop.ui.theme.*
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -40,6 +50,7 @@ fun ForecastDashboardScreen(
     state: SkyPulseDesktopUiState,
     controller: SkyPulseDesktopController
 ) {
+    val t = LocalSkyPulseTokens.current
     val scrollState = rememberScrollState()
     var showCardCustomizer by remember { mutableStateOf(false) }
 
@@ -47,10 +58,10 @@ fun ForecastDashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top Toolbar: City switcher + Search + Windows Location + Customize
+        // Top Toolbar: City title + Search + OS Location + Cards + Model pills
         ForecastTopBar(
             state = state,
             controller = controller,
@@ -59,46 +70,54 @@ fun ForecastDashboardScreen(
 
         // Status / Error / Offline Banners
         state.errorMessage?.let { msg ->
-            BannerCard(
+            BannerStrip(
+                badge = "ERROR",
                 text = msg,
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                accentColor = t.danger,
+                bgColor = t.dangerSoft,
+                borderColor = t.dangerBorder,
                 onDismiss = controller::clearBanner
             )
         }
         state.statusBanner?.let { msg ->
-            BannerCard(
+            BannerStrip(
+                badge = "INFO",
                 text = msg,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                accentColor = t.accentText,
+                bgColor = t.accentSoft,
+                borderColor = t.accentBorder,
                 onDismiss = controller::clearBanner
             )
         }
         if (state.isOfflineFallback) {
-            BannerCard(
+            BannerStrip(
+                badge = "OFFLINE",
                 text = "Offline mode — showing cached local forecast from ${controller.paths.rootDir.absolutePath}.",
-                containerColor = SolarAmberContainer,
-                contentColor = OnSolarAmberContainer,
+                accentColor = t.warn,
+                bgColor = t.warnSoft,
+                borderColor = t.warnBorder,
                 onDismiss = null
             )
         }
+
         val updateInfo = state.availableUpdate
         if (updateInfo != null && !state.updateBannerDismissed) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = TelemetryMintContainer,
+            SkyPulseSubCard(
+                backgroundColor = t.goodSoft,
+                accentBorder = t.goodBorder,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.SystemUpdateAlt, contentDescription = null, tint = TelemetryMint, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.SystemUpdateAlt, contentDescription = null, tint = t.good, modifier = Modifier.size(18.dp))
                     Text(
                         "SkyPulse v${updateInfo.latestVersion} is available on GitHub (installed: v${updateInfo.currentVersion}).",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = OnTelemetryMintContainer,
+                        color = t.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     if (updateInfo.assetFor() != null) {
@@ -109,12 +128,12 @@ fun ForecastDashboardScreen(
                             Text(if (state.isInstallingUpdate) "Updating..." else "Update & Restart")
                         }
                     } else {
-                        FilledTonalButton(onClick = { controller.openUpdatePage(preferInstallerAsset = false) }) {
+                        OutlinedButton(onClick = { controller.openUpdatePage(preferInstallerAsset = false) }) {
                             Text("View Release")
                         }
                     }
                     IconButton(onClick = controller::dismissUpdateBanner, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = OnTelemetryMintContainer, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = t.textSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -123,27 +142,28 @@ fun ForecastDashboardScreen(
         // Active unacknowledged severe alerts banner
         if (state.activeUnacknowledgedAlerts.isNotEmpty()) {
             val top = state.activeUnacknowledgedAlerts.first()
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = AlertCrimsonContainer,
+            SkyPulseSubCard(
+                backgroundColor = t.dangerSoft,
+                accentBorder = t.dangerBorder,
+                contentPadding = PaddingValues(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = AlertCrimson)
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = t.danger)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "${top.severity.label.uppercase()}: ${top.event}",
                             style = MaterialTheme.typography.titleMedium,
-                            color = OnAlertCrimsonContainer
+                            color = t.danger
                         )
                         Text(
                             top.headline.ifBlank { top.areaDesc },
                             style = MaterialTheme.typography.bodySmall,
-                            color = OnAlertCrimsonContainer.copy(alpha = 0.85f),
+                            color = t.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -157,70 +177,68 @@ fun ForecastDashboardScreen(
 
         val bundle = state.bundle
         if (bundle == null) {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (state.isLoading) {
-                        CircularProgressIndicator(color = PixelWarmPeach)
-                        Text("Fetching multi-station consensus forecast...", style = MaterialTheme.typography.bodyLarge)
-                    } else {
-                        Text("No weather data loaded yet.", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { controller.refreshWeather(true) }) { Text("Fetch Live Weather") }
+            SkyPulseCard(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (state.isLoading) {
+                            CircularProgressIndicator(color = t.accent)
+                            Text("Fetching multi-station consensus forecast...", style = MaterialTheme.typography.bodyLarge, color = t.textPrimary)
+                        } else {
+                            Text("No weather data loaded yet.", style = MaterialTheme.typography.titleMedium, color = t.textPrimary)
+                            Button(onClick = { controller.refreshWeather(true) }) { Text("Fetch Live Weather") }
+                        }
                     }
                 }
             }
             return@Column
         }
 
-        // Two-Column Primary Hero + Multi-Station Consensus Row
+        // Row 1: Primary Hero Conditions + Multi-Station Consensus (with delta bars)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             HeroWeatherCard(
                 bundle = bundle,
                 state = state,
-                controller = controller,
-                modifier = Modifier.weight(1.15f)
+                modifier = Modifier.weight(1.2f).fillMaxHeight()
             )
             MultiStationConsensusCard(
                 bundle = bundle,
                 state = state,
                 controller = controller,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
 
-        // Two-Column Trends Chart + Outdoor & Commute Planner Row
+        // Row 2: 24-Hour Trends (Area Chart + Gridlines) + Outdoor & Commute Planner
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             InteractiveTrendChartCard(
                 hourly = bundle.hourly,
                 useFahrenheit = state.useFahrenheit,
                 useMph = state.useMph,
-                modifier = Modifier.weight(1.15f)
+                modifier = Modifier.weight(1.2f).fillMaxHeight()
             )
             OutdoorPlannerDesktopCard(
                 plan = state.outdoorPlan,
                 useFahrenheit = state.useFahrenheit,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
 
-        // Hourly Strip
+        // Row 3: Full-Width Hourly Outlook Strip
         HourlyForecastCard(
             hourly = bundle.hourly,
             useFahrenheit = state.useFahrenheit
         )
 
-        // Two-Column 7-Day Forecast + Smart Contextual Telemetry Bento Grid
+        // Row 4: 7-Day Forecast (Temperature Range Bars) + Smart Contextual Telemetry Cards
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Top
         ) {
             DailyForecastCard(
@@ -232,7 +250,7 @@ fun ForecastDashboardScreen(
                 bundle = bundle,
                 state = state,
                 controller = controller,
-                modifier = Modifier.weight(1.25f)
+                modifier = Modifier.weight(1.2f)
             )
         }
     }
@@ -252,111 +270,135 @@ private fun ForecastTopBar(
     controller: SkyPulseDesktopController,
     onOpenCustomizer: () -> Unit
 ) {
+    val t = LocalSkyPulseTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    state.selectedLocation.displayTitle,
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    state.selectedLocation.fullSubtitle.ifBlank { "Multi-Station Consensus Dashboard" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        state.selectedLocation.displayTitle,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = t.textPrimary
+                    )
+                    SkyPulseBadge(
+                        text = state.selectedLocation.fullSubtitle.ifBlank { "Live Consensus" },
+                        textColor = t.accentText,
+                        backgroundColor = t.accentSoft,
+                        borderColor = t.accentBorder
+                    )
+                }
             }
 
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = controller::updateSearchQuery,
-                placeholder = { Text("Search city...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                placeholder = { Text("Search city or ICAO...", color = t.textMuted, style = MaterialTheme.typography.bodySmall) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = t.textMuted, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
-                modifier = Modifier.width(240.dp),
-                shape = RoundedCornerShape(14.dp)
+                modifier = Modifier.width(230.dp),
+                shape = RoundedCornerShape(t.pillRadius),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = t.accent,
+                    unfocusedBorderColor = t.cardBorder,
+                    focusedContainerColor = t.cardBg,
+                    unfocusedContainerColor = t.cardBg,
+                    focusedTextColor = t.textPrimary,
+                    unfocusedTextColor = t.textPrimary
+                )
             )
 
-            FilledTonalButton(onClick = controller::requestWindowsGeolocation) {
-                Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("OS Location")
-            }
+            SkyPulsePill(
+                label = "OS Location",
+                selected = false,
+                onClick = controller::requestWindowsGeolocation,
+                leadingContent = {
+                    Icon(Icons.Default.MyLocation, contentDescription = null, tint = t.accentText, modifier = Modifier.size(14.dp))
+                }
+            )
 
-            FilledTonalButton(onClick = onOpenCustomizer) {
-                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Cards")
-            }
+            SkyPulsePill(
+                label = "Cards",
+                selected = false,
+                onClick = onOpenCustomizer,
+                leadingContent = {
+                    Icon(Icons.Default.Tune, contentDescription = null, tint = t.textSecondary, modifier = Modifier.size(14.dp))
+                }
+            )
 
-            IconButton(
-                onClick = { controller.refreshWeather(forceRefresh = true) },
-                enabled = !state.isLoading
+            Surface(
+                shape = RoundedCornerShape(t.pillRadius),
+                color = t.cardSubtleBg,
+                border = BorderStroke(1.dp, t.cardBorder),
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(t.pillRadius))
+                    .clickable(enabled = !state.isLoading) { controller.refreshWeather(forceRefresh = true) }
             ) {
-                if (state.isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                Box(contentAlignment = Alignment.Center) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = t.accent)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = t.textSecondary, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
         }
 
         // Live city search dropdown results
         if (state.searchResults.isNotEmpty()) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(8.dp)) {
-                    state.searchResults.take(5).forEach { result ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { controller.selectLocation(result) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = PixelWarmPeach, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(result.displayTitle, style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.width(8.dp))
-                            Text(result.country, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+            SkyPulseCard(contentPadding = PaddingValues(8.dp), modifier = Modifier.fillMaxWidth()) {
+                state.searchResults.take(5).forEach { result ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(t.subRadius))
+                            .clickable { controller.selectLocation(result) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = t.accentText, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(result.displayTitle, style = MaterialTheme.typography.titleSmall, color = t.textPrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(result.country, style = MaterialTheme.typography.bodySmall, color = t.textMuted)
                     }
                 }
             }
         }
 
-        // Saved cities quick switcher + Forecast source chips
+        // Saved cities quick switcher + Forecast model pills
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             state.savedLocations.forEach { city ->
                 val selected = city.name == state.selectedLocation.name && city.region == state.selectedLocation.region
-                FilterChip(
+                SkyPulsePill(
+                    label = city.name,
                     selected = selected,
-                    onClick = { controller.selectLocation(city) },
-                    label = { Text(city.name) }
+                    onClick = { controller.selectLocation(city) }
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .width(1.dp)
+                    .height(18.dp)
+                    .background(t.divider)
+            )
             ForecastSource.entries.forEach { src ->
-                AssistChip(
-                    onClick = { controller.selectForecastSource(src) },
-                    label = { Text(src.label) },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = if (state.forecastSource == src) PixelWarmTaupeFill else Color.Transparent,
-                        labelColor = if (state.forecastSource == src) PixelWarmPeach else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                SkyPulsePill(
+                    label = src.label,
+                    selected = state.forecastSource == src,
+                    onClick = { controller.selectForecastSource(src) }
                 )
             }
         }
@@ -367,85 +409,301 @@ private fun ForecastTopBar(
 private fun HeroWeatherCard(
     bundle: WeatherBundle,
     state: SkyPulseDesktopUiState,
-    controller: SkyPulseDesktopController,
     modifier: Modifier = Modifier
 ) {
+    val t = LocalSkyPulseTokens.current
     val c = bundle.consensus
     val today = bundle.daily.firstOrNull()
     val snap = state.widgetSnapshot
+    val vis = WeatherFormatters.formatVisibility(c.visibilityKm, state.useMph)
 
-    Surface(
+    SkyPulseCard(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp
+        isHero = true,
+        contentPadding = PaddingValues(20.dp)
     ) {
-        Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top section: Weather glyph + Giant temp + H/L + Consensus Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column {
-                    Text(
-                        WeatherFormatters.formatTempWithUnit(c.temperatureC, state.useFahrenheit),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = PixelWarmPeach
-                    )
-                    Text(
-                        c.conditionTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        buildString {
-                            append("Feels like ${WeatherFormatters.formatTempWithUnit(c.feelsLikeC, state.useFahrenheit)}")
-                            if (today != null) {
-                                append("  •  H ${WeatherFormatters.formatTemp(today.tempMaxC, state.useFahrenheit)}")
-                                append(" / L ${WeatherFormatters.formatTemp(today.tempMinC, state.useFahrenheit)}")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = PixelWarmTaupeDeep,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PixelPillBorder)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(t.subRadius + 2.dp))
+                            .background(t.accentSoft)
+                            .border(1.dp, t.accentBorder, RoundedCornerShape(t.subRadius + 2.dp)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = snap?.consensusBadgeLabel ?: "${c.agreementScorePercent}% • ${c.activeStationCount} stn",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PixelWarmSand,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        Icon(
+                            imageVector = weatherCodeIcon(c.weatherCode, c.isDay),
+                            contentDescription = c.conditionTitle,
+                            tint = t.accentText,
+                            modifier = Modifier.size(30.dp)
                         )
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = WeatherFormatters.formatTempWithUnit(c.temperatureC, state.useFahrenheit),
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontFamily = if (t.preferMonoNumbers) TelemetryMonoFamily else DisplayFontFamily
+                                ),
+                                color = t.textPrimary
+                            )
+                            if (today != null) {
+                                SkyPulseBadge(
+                                    text = "H ${WeatherFormatters.formatTemp(today.tempMaxC, state.useFahrenheit)} · L ${WeatherFormatters.formatTemp(today.tempMinC, state.useFahrenheit)}",
+                                    textColor = t.textSecondary,
+                                    backgroundColor = t.cardSubtleBg,
+                                    borderColor = t.cardBorder
+                                )
+                            }
+                        }
+                        Text(
+                            c.conditionTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = t.textPrimary
+                        )
+                        Text(
+                            "Feels like ${WeatherFormatters.formatTempWithUnit(c.feelsLikeC, state.useFahrenheit)}  •  Dew ${WeatherFormatters.formatTempWithUnit(c.dewPointC, state.useFahrenheit)}  •  Clouds ${c.cloudCoverPercent}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = t.textSecondary
+                        )
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    SkyPulseBadge(
+                        text = snap?.consensusBadgeLabel ?: "${c.agreementScorePercent}% • ${c.activeStationCount} STN",
+                        textColor = t.accentText,
+                        backgroundColor = t.accentSoft,
+                        borderColor = t.accentBorder
+                    )
                     Text(
                         "Spread ±${String.format(Locale.US, "%.1f", c.tempSpreadC)}°C",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = t.textMuted
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(16.dp))
 
-            // Quick summary telemetry strip
+            // Bottom section: Live Wind Vector Compass + 2x2 Frosted Telemetry Tiles (ZERO wasted void!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                MiniStat("Wind", WeatherFormatters.formatWind(c.windSpeedKmh, state.useMph))
-                MiniStat("Humidity", "${c.humidityPercent}%")
-                MiniStat("UV Index", String.format(Locale.US, "%.1f", c.uvIndex))
-                MiniStat("Pressure", "${c.pressureHpa.roundToInt()} hPa")
-                val vis = WeatherFormatters.formatVisibility(c.visibilityKm, state.useMph)
-                MiniStat("Visibility", "${vis.first} ${vis.second}")
+                WindCompassTile(
+                    windSpeedLabel = WeatherFormatters.formatWind(c.windSpeedKmh, state.useMph),
+                    windGustLabel = WeatherFormatters.formatWind(c.windGustKmh, state.useMph),
+                    windDirDeg = c.windDirectionDeg,
+                    modifier = Modifier.weight(1.15f)
+                )
+
+                Column(
+                    modifier = Modifier.weight(1.85f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        HeroMetricTile(
+                            label = "Humidity",
+                            value = "${c.humidityPercent}%",
+                            detail = "Dew ${WeatherFormatters.formatTempWithUnit(c.dewPointC, state.useFahrenheit)}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        HeroMetricTile(
+                            label = "Pressure",
+                            value = "${c.pressureHpa.roundToInt()} hPa",
+                            detail = if (c.pressureHpa >= 1016) "High · Stable" else "Steady",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        HeroMetricTile(
+                            label = "Visibility",
+                            value = "${vis.first} ${vis.second}",
+                            detail = "Cover ${c.cloudCoverPercent}%",
+                            modifier = Modifier.weight(1f)
+                        )
+                        HeroMetricTile(
+                            label = "UV Index",
+                            value = String.format(Locale.US, "%.1f", c.uvIndex),
+                            detail = when {
+                                c.uvIndex >= 8.0 -> "Very High"
+                                c.uvIndex >= 6.0 -> "High"
+                                c.uvIndex >= 3.0 -> "Moderate"
+                                else -> "Low"
+                            },
+                            detailColor = if (c.uvIndex >= 6.0) t.warn else t.good,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun WindCompassTile(
+    windSpeedLabel: String,
+    windGustLabel: String,
+    windDirDeg: Int,
+    modifier: Modifier = Modifier
+) {
+    val t = LocalSkyPulseTokens.current
+    val cardinal = compassCardinal(windDirDeg)
+
+    SkyPulseSubCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(72.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val outerR = size.minDimension / 2f - 4f
+                    val innerR = outerR - 8f
+
+                    drawCircle(
+                        color = t.cardBorder,
+                        radius = outerR,
+                        center = center,
+                        style = Stroke(
+                            width = 1.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
+                        )
+                    )
+                    drawCircle(
+                        color = t.divider,
+                        radius = innerR,
+                        center = center,
+                        style = Stroke(width = 1f)
+                    )
+
+                    // Cardinal tick marks
+                    listOf(0f, 90f, 180f, 270f).forEach { deg ->
+                        rotate(deg, pivot = center) {
+                            drawLine(
+                                color = if (deg == 0f) t.accent else t.textMuted.copy(alpha = 0.6f),
+                                start = Offset(center.x, center.y - outerR - 1f),
+                                end = Offset(center.x, center.y - outerR + 5f),
+                                strokeWidth = if (deg == 0f) 2.2f else 1.3f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+
+                    // Live Wind Direction Pointer
+                    rotate(windDirDeg.toFloat(), pivot = center) {
+                        val arrow = Path().apply {
+                            moveTo(center.x, center.y - innerR + 2f)
+                            lineTo(center.x + 5.5f, center.y + 4f)
+                            lineTo(center.x, center.y - 1f)
+                            lineTo(center.x - 5.5f, center.y + 4f)
+                            close()
+                        }
+                        drawPath(arrow, color = t.accent)
+                        drawLine(
+                            color = t.textSecondary.copy(alpha = 0.7f),
+                            start = Offset(center.x, center.y + 2f),
+                            end = Offset(center.x, center.y + innerR - 4f),
+                            strokeWidth = 1.8f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    drawCircle(color = t.textPrimary, radius = 2.8f, center = center)
+                }
+                Text(
+                    text = "N",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                    color = t.accentText,
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = (-1).dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "WIND · $cardinal ($windDirDeg°)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = t.textMuted,
+                    maxLines = 1
+                )
+                Text(
+                    text = windSpeedLabel,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = TelemetryMonoFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = t.textPrimary
+                )
+                Text(
+                    text = "Gusts $windGustLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = t.warn,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroMetricTile(
+    label: String,
+    value: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    detailColor: Color? = null
+) {
+    val t = LocalSkyPulseTokens.current
+    SkyPulseSubCard(modifier = modifier, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
+        Text(
+            text = if (t.preferMonoNumbers) label.uppercase(Locale.US) else label,
+            style = MaterialTheme.typography.labelSmall,
+            color = t.textMuted,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = TelemetryMonoFamily,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = t.textPrimary,
+            maxLines = 1
+        )
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.labelSmall,
+            color = detailColor ?: t.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -456,90 +714,127 @@ private fun MultiStationConsensusCard(
     controller: SkyPulseDesktopController,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val t = LocalSkyPulseTokens.current
+    val consensusTemp = bundle.consensus.temperatureC
+
+    SkyPulseCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Text("Multi-Station Consensus", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "${bundle.stations.size} live sources • Auto outlier guard active",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                FilledTonalButton(
+                SkyPulseSectionTitle(
+                    title = "Multi-Station Consensus",
+                    subtitle = "${bundle.stations.size} live sources • Auto outlier guard active"
+                )
+                SkyPulsePill(
+                    label = "Networks",
+                    selected = false,
                     onClick = controller::openCommunityNetworksSettings,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Networks")
-                }
+                    leadingContent = {
+                        Icon(Icons.Default.Hub, contentDescription = null, tint = t.accentText, modifier = Modifier.size(14.dp))
+                    }
+                )
             }
 
             bundle.stations.take(6).forEach { station ->
                 val quality = state.stationQualityMap[station.stationId]
-                val badgeColor = when (quality?.qualityLevel) {
-                    StationQualityLevel.TRUSTED -> TelemetryMint
-                    StationQualityLevel.GOOD -> RadarCyan
-                    StationQualityLevel.OUTLIER -> AlertCrimson
-                    StationQualityLevel.LIMITED -> PixelSunGold
-                    null -> MistGray
+                val deltaC = station.temperatureC - consensusTemp
+                val deltaFraction = (abs(deltaC) / 6.0).toFloat().coerceIn(0.06f, 1f)
+                val deltaBarColor = when {
+                    abs(deltaC) < 0.8 -> t.good
+                    deltaC < 0.0 -> t.info
+                    else -> t.warn
+                }
+                val (badgeFg, badgeBg) = when (quality?.qualityLevel) {
+                    StationQualityLevel.TRUSTED -> t.good to t.goodSoft
+                    StationQualityLevel.GOOD -> t.info to t.infoSoft
+                    StationQualityLevel.OUTLIER -> t.danger to t.dangerSoft
+                    StationQualityLevel.LIMITED -> t.warn to t.warnSoft
+                    null -> t.textSecondary to t.cardSubtleBg
                 }
                 val pinColor = when (station.sourceType) {
                     StationSourceType.PERSONAL_STATION -> PinPersonalStation
                     StationSourceType.COMMUNITY_PWS -> PinCommunityPws
                     StationSourceType.GROUND_METAR, StationSourceType.NUMERICAL_MODEL -> PinMetarModel
                 }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                        .clip(RoundedCornerShape(t.subRadius))
+                        .background(t.cardSubtleBg)
+                        .border(1.dp, t.cardBorder, RoundedCornerShape(t.subRadius))
+                        .clickable {
+                            controller.selectRadarStation(station.stationId)
+                            controller.selectNav(DesktopNavDestination.RADAR)
+                        }
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(pinColor))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(pinColor))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             station.stationName,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = if (t.preferMonoNumbers) TelemetryMonoFamily else BodyFontFamily
+                            ),
+                            color = t.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             quality?.reason ?: station.conditionLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = t.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = badgeColor.copy(alpha = 0.16f)
+
+                    // Station Temperature Delta Bar (visible across all 3 themes!)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.width(64.dp)
                     ) {
                         Text(
-                            quality?.qualityLevel?.label ?: "Live",
+                            text = String.format(Locale.US, "%+.1f°C", deltaC),
                             style = MaterialTheme.typography.labelSmall,
-                            color = badgeColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            color = deltaBarColor
                         )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(t.divider)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(deltaFraction)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(deltaBarColor)
+                            )
+                        }
                     }
+
+                    SkyPulseBadge(
+                        text = quality?.qualityLevel?.label ?: "Live",
+                        textColor = badgeFg,
+                        backgroundColor = badgeBg
+                    )
+
                     Text(
                         WeatherFormatters.formatTempWithUnit(station.temperatureC, state.useFahrenheit),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = TelemetryMonoFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = t.textPrimary
                     )
                 }
             }
@@ -561,29 +856,25 @@ private fun InteractiveTrendChartCard(
     useMph: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val t = LocalSkyPulseTokens.current
     var metric by remember { mutableStateOf(TrendMetric.TEMP) }
     val sample = remember(hourly) { hourly.take(24) }
     var selectedIdx by remember(sample, metric) { mutableStateOf(0) }
 
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SkyPulseCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("24-Hour Trends", style = MaterialTheme.typography.titleLarge)
+                SkyPulseSectionTitle(title = "24-Hour Trends")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TrendMetric.entries.forEach { m ->
-                        FilterChip(
+                        SkyPulsePill(
+                            label = m.label,
                             selected = metric == m,
-                            onClick = { metric = m },
-                            label = { Text(m.label) }
+                            onClick = { metric = m }
                         )
                     }
                 }
@@ -600,66 +891,156 @@ private fun InteractiveTrendChartCard(
                 }
                 val minVal = values.minOrNull() ?: 0.0
                 val maxVal = (values.maxOrNull() ?: 1.0).let { if (it <= minVal) minVal + 1.0 else it }
+                val midVal = (minVal + maxVal) / 2.0
                 val lineColor = when (metric) {
-                    TrendMetric.TEMP -> PixelWarmPeach
-                    TrendMetric.RAIN -> PixelRainBlue
-                    TrendMetric.WIND -> TelemetryMint
-                    TrendMetric.UV -> PixelSunGold
+                    TrendMetric.TEMP -> t.chartStroke
+                    TrendMetric.RAIN -> t.info
+                    TrendMetric.WIND -> t.good
+                    TrendMetric.UV -> t.warn
                 }
 
                 val safeIdx = selectedIdx.coerceIn(0, sample.lastIndex)
                 val inspected = sample[safeIdx]
                 val readout = when (metric) {
                     TrendMetric.TEMP -> WeatherFormatters.formatTempWithUnit(inspected.temperatureC, useFahrenheit)
-                    TrendMetric.RAIN -> "${inspected.precipProbability}% chance"
+                    TrendMetric.RAIN -> "${inspected.precipProbability}% precip"
                     TrendMetric.WIND -> WeatherFormatters.formatWind(inspected.windSpeedKmh, useMph)
                     TrendMetric.UV -> "UV ${String.format(Locale.US, "%.1f", inspected.uvIndex)}"
                 }
-                Text(
-                    "${inspected.hourLabel}: $readout  (click chart to inspect any hour)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = lineColor
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${inspected.hourLabel}: $readout",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = TelemetryMonoFamily),
+                        color = lineColor
+                    )
+                    Text(
+                        "Click chart to inspect any hour",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = t.textMuted
+                    )
+                }
 
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .pointerInput(sample.size) {
-                            detectTapGestures { offset ->
-                                val ratio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                selectedIdx = (ratio * sample.lastIndex).roundToInt().coerceIn(0, sample.lastIndex)
+                fun formatAxis(v: Double): String = when (metric) {
+                    TrendMetric.TEMP -> "${v.roundToInt()}°"
+                    TrendMetric.RAIN -> "${v.roundToInt()}%"
+                    TrendMetric.WIND -> "${v.roundToInt()}"
+                    TrendMetric.UV -> String.format(Locale.US, "%.1f", v)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(156.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Y-axis ticks
+                    Column(
+                        modifier = Modifier.fillMaxHeight().width(32.dp).padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(formatAxis(maxVal), style = MaterialTheme.typography.labelSmall, color = t.textMuted)
+                        Text(formatAxis(midVal), style = MaterialTheme.typography.labelSmall, color = t.textMuted)
+                        Text(formatAxis(minVal), style = MaterialTheme.typography.labelSmall, color = t.textMuted)
+                    }
+
+                    // Area-filled gridline canvas
+                    Canvas(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .pointerInput(sample.size) {
+                                detectTapGestures { offset ->
+                                    val ratio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    selectedIdx = (ratio * sample.lastIndex).roundToInt().coerceIn(0, sample.lastIndex)
+                                }
+                            }
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val padY = 12f
+                        val usableH = (h - padY * 2f).coerceAtLeast(1f)
+
+                        // Horizontal reference gridlines
+                        listOf(0f, 0.5f, 1f).forEach { frac ->
+                            val gy = padY + frac * usableH
+                            drawLine(
+                                color = t.chartGrid,
+                                start = Offset(0f, gy),
+                                end = Offset(w, gy),
+                                strokeWidth = 1f,
+                                pathEffect = if (t.showAeroGrid) PathEffect.dashPathEffect(floatArrayOf(5f, 5f)) else null
+                            )
+                        }
+
+                        val points = values.mapIndexed { idx, v ->
+                            val x = (idx.toFloat() / sample.lastIndex.coerceAtLeast(1)) * w
+                            val norm = ((v - minVal) / (maxVal - minVal)).toFloat().coerceIn(0f, 1f)
+                            val y = h - padY - norm * usableH
+                            Offset(x, y)
+                        }
+
+                        val linePath = Path().apply {
+                            points.forEachIndexed { idx, pt ->
+                                if (idx == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
                             }
                         }
+                        val areaPath = Path().apply {
+                            addPath(linePath)
+                            lineTo(points.last().x, h - padY)
+                            lineTo(points.first().x, h - padY)
+                            close()
+                        }
+
+                        drawPath(
+                            path = areaPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(lineColor.copy(alpha = 0.30f), Color.Transparent),
+                                startY = padY,
+                                endY = h - padY
+                            )
+                        )
+                        drawPath(
+                            path = linePath,
+                            color = lineColor,
+                            style = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+
+                        // Vertical crosshair & active point marker
+                        val selPt = points[safeIdx]
+                        drawLine(
+                            color = lineColor.copy(alpha = 0.45f),
+                            start = Offset(selPt.x, padY),
+                            end = Offset(selPt.x, h - padY),
+                            strokeWidth = 1.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
+                        )
+                        drawCircle(color = lineColor.copy(alpha = 0.25f), radius = 11f, center = selPt)
+                        drawCircle(color = lineColor, radius = 5.5f, center = selPt)
+                        drawCircle(color = Color.White, radius = 2.2f, center = selPt)
+                    }
+                }
+
+                // X-axis hour labels
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val w = size.width
-                    val h = size.height
-                    val padY = 14f
-                    val usableH = (h - padY * 2f).coerceAtLeast(1f)
-
-                    val path = Path()
-                    val points = values.mapIndexed { idx, v ->
-                        val x = (idx.toFloat() / sample.lastIndex.coerceAtLeast(1)) * w
-                        val norm = ((v - minVal) / (maxVal - minVal)).toFloat().coerceIn(0f, 1f)
-                        val y = h - padY - norm * usableH
-                        Offset(x, y)
+                    val labelIndices = listOf(0, sample.size / 4, sample.size / 2, (sample.size * 3) / 4, sample.lastIndex)
+                        .distinct()
+                        .filter { it in sample.indices }
+                    labelIndices.forEach { idx ->
+                        Text(
+                            text = sample[idx].hourLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (idx == safeIdx) lineColor else t.textMuted
+                        )
                     }
-                    points.forEachIndexed { idx, pt ->
-                        if (idx == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
-                    }
-                    drawPath(path, color = lineColor, style = Stroke(width = 3.5f, cap = StrokeCap.Round))
-
-                    val selPt = points[safeIdx]
-                    drawLine(
-                        color = lineColor.copy(alpha = 0.4f),
-                        start = Offset(selPt.x, 0f),
-                        end = Offset(selPt.x, h),
-                        strokeWidth = 2f
-                    )
-                    drawCircle(color = lineColor, radius = 6f, center = selPt)
                 }
             } else {
-                Text("Not enough hourly points yet.", style = MaterialTheme.typography.bodySmall)
+                Text("Not enough hourly points yet.", style = MaterialTheme.typography.bodySmall, color = t.textMuted)
             }
         }
     }
@@ -671,41 +1052,60 @@ private fun OutdoorPlannerDesktopCard(
     useFahrenheit: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val t = LocalSkyPulseTokens.current
     var expanded by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SkyPulseCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Outdoor & Commute Planner", style = MaterialTheme.typography.titleLarge)
+                SkyPulseSectionTitle(title = "Outdoor & Commute Planner")
                 if (plan != null) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "Hide Hourly" else "Hourly Breakdown")
-                    }
+                    Text(
+                        text = if (expanded) "Hide Hourly" else "Hourly Breakdown →",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = t.accentText,
+                        modifier = Modifier.clickable { expanded = !expanded }
+                    )
                 }
             }
 
             if (plan == null) {
-                Text("Waiting for hourly telemetry...", style = MaterialTheme.typography.bodySmall)
+                Text("Waiting for hourly telemetry...", style = MaterialTheme.typography.bodySmall, color = t.textMuted)
             } else {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = TelemetryMintContainer.copy(alpha = 0.55f),
+                SkyPulseSubCard(
+                    backgroundColor = t.goodSoft,
+                    accentBorder = t.goodBorder,
+                    contentPadding = PaddingValues(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Best 2-Hour Window • ${plan.bestWindowLabel}", style = MaterialTheme.typography.titleMedium, color = TelemetryMint)
-                        Text(plan.bestWindowSummary, style = MaterialTheme.typography.bodyMedium)
-                        Text("Comfort Score: ${plan.bestWindowScore}/100 (${plan.bestWindowRating.label})", style = MaterialTheme.typography.labelMedium, color = PixelWarmSand)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Best 2-Hour Window • ${plan.bestWindowLabel}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = t.good
+                        )
+                        SkyPulseBadge(
+                            text = "${plan.bestWindowScore}/100 ${plan.bestWindowRating.label}",
+                            textColor = t.good,
+                            backgroundColor = t.cardBg,
+                            borderColor = t.goodBorder
+                        )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(plan.bestWindowSummary, style = MaterialTheme.typography.bodySmall, color = t.textSecondary)
+                    Spacer(Modifier.height(8.dp))
+                    ScoreProgressBar(score = plan.bestWindowScore, fillColor = t.good)
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -718,13 +1118,21 @@ private fun OutdoorPlannerDesktopCard(
                 }
 
                 if (expanded) {
-                    plan.hourlySlots.take(6).forEach { slot ->
+                    HorizontalDivider(color = t.divider)
+                    plan.hourlySlots.take(5).forEach { slot ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(slot.hourLabel, style = MaterialTheme.typography.labelMedium)
-                            Text("${slot.score}/100 • ${slot.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(slot.hourLabel, style = MaterialTheme.typography.labelMedium, color = t.textPrimary)
+                            Text(
+                                "${slot.score}/100 • ${slot.reason}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = t.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -735,50 +1143,142 @@ private fun OutdoorPlannerDesktopCard(
 
 @Composable
 private fun CommuteBox(summary: CommuteWindowSummary, useFahrenheit: Boolean, modifier: Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("${summary.label} (${summary.windowText})", style = MaterialTheme.typography.labelMedium, color = PixelWarmPeach)
-            Text("${summary.rating.label} • ${summary.score}/100", style = MaterialTheme.typography.titleSmall)
+    val t = LocalSkyPulseTokens.current
+    val scoreColor = when {
+        summary.score >= 70 -> t.good
+        summary.score >= 40 -> t.warn
+        else -> t.danger
+    }
+    SkyPulseSubCard(modifier = modifier, contentPadding = PaddingValues(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                "${WeatherFormatters.formatTempWithUnit(summary.temperatureC, useFahrenheit)} • ${summary.precipProbability}% rain",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                "${summary.label} (${summary.windowText})",
+                style = MaterialTheme.typography.labelSmall,
+                color = t.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "${summary.score}/100",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = scoreColor
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(summary.rating.label, style = MaterialTheme.typography.titleSmall, color = scoreColor)
+        Text(
+            "${WeatherFormatters.formatTempWithUnit(summary.temperatureC, useFahrenheit)} • ${summary.precipProbability}% rain",
+            style = MaterialTheme.typography.bodySmall,
+            color = t.textSecondary
+        )
+        Spacer(Modifier.height(8.dp))
+        ScoreProgressBar(score = summary.score, fillColor = scoreColor)
+    }
+}
+
+@Composable
+private fun ScoreProgressBar(score: Int, fillColor: Color) {
+    val t = LocalSkyPulseTokens.current
+    val frac = (score / 100f).coerceIn(0.04f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .clip(RoundedCornerShape(99.dp))
+            .background(t.divider)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(frac)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(99.dp))
+                .background(fillColor)
+        )
     }
 }
 
 @Composable
 private fun HourlyForecastCard(hourly: List<HourlyForecastItem>, useFahrenheit: Boolean) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Hourly Outlook", style = MaterialTheme.typography.titleLarge)
+    val t = LocalSkyPulseTokens.current
+    val items = remember(hourly) { hourly.take(12) }
+
+    SkyPulseCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                hourly.take(18).forEach { item ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.width(82.dp)
+                SkyPulseSectionTitle(title = "Hourly Outlook")
+                Text(
+                    "Next ${items.size} hours • Temp & precipitation chance",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = t.textMuted
+                )
+            }
+            // Full-width responsive grid row (eliminates empty dark gap on the right!)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items.forEachIndexed { idx, item ->
+                    val isNow = idx == 0
+                    SkyPulseSubCard(
+                        modifier = Modifier.weight(1f),
+                        backgroundColor = if (isNow) t.accentSoft else t.cardSubtleBg,
+                        accentBorder = if (isNow) t.accentBorder else t.cardBorder,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text(item.hourLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(WeatherFormatters.formatTemp(item.temperatureC, useFahrenheit), style = MaterialTheme.typography.titleMedium, color = PixelWarmPeach)
-                            Text("${item.precipProbability}%", style = MaterialTheme.typography.labelSmall, color = PixelRainBlue)
+                            Text(
+                                item.hourLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isNow) t.accentText else t.textMuted,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = weatherCodeIcon(item.weatherCode, isDay = true),
+                                contentDescription = null,
+                                tint = if (item.precipProbability >= 40) t.info else t.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                WeatherFormatters.formatTemp(item.temperatureC, useFahrenheit),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = TelemetryMonoFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = t.textPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(t.divider)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth((item.precipProbability / 100f).coerceIn(0f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(t.accent)
+                                )
+                            }
+                            Text(
+                                "${item.precipProbability}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (item.precipProbability >= 30) t.accentText else t.textMuted
+                            )
                         }
                     }
                 }
@@ -789,30 +1289,87 @@ private fun HourlyForecastCard(hourly: List<HourlyForecastItem>, useFahrenheit: 
 
 @Composable
 private fun DailyForecastCard(daily: List<DailyForecastItem>, useFahrenheit: Boolean, modifier: Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("7-Day Forecast", style = MaterialTheme.typography.titleLarge)
-            daily.take(7).forEach { day ->
+    val t = LocalSkyPulseTokens.current
+    val week = remember(daily) { daily.take(7) }
+    val weekMin = remember(week) { week.minOfOrNull { it.tempMinC } ?: 0.0 }
+    val weekMax = remember(week) { (week.maxOfOrNull { it.tempMaxC } ?: 10.0).coerceAtLeast(weekMin + 1.0) }
+    val weekSpan = (weekMax - weekMin).coerceAtLeast(1.0)
+
+    SkyPulseCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkyPulseSectionTitle(title = "7-Day Forecast")
+                Text(
+                    "${WeatherFormatters.formatTemp(weekMin, useFahrenheit)} — ${WeatherFormatters.formatTemp(weekMax, useFahrenheit)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = t.textMuted
+                )
+            }
+            week.forEachIndexed { idx, day ->
+                val startFrac = ((day.tempMinC - weekMin) / weekSpan).toFloat().coerceIn(0f, 0.9f)
+                val endFrac = ((day.tempMaxC - weekMin) / weekSpan).toFloat().coerceIn(startFrac + 0.10f, 1f)
+
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(day.dayLabel, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(90.dp))
                     Text(
-                        "${day.precipProbability}% rain",
+                        day.dayLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium),
+                        color = t.textPrimary,
+                        modifier = Modifier.width(64.dp)
+                    )
+                    Icon(
+                        imageVector = weatherCodeIcon(day.weatherCode, isDay = true),
+                        contentDescription = null,
+                        tint = if (day.precipProbability >= 40) t.info else t.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        "${day.precipProbability}%",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (day.precipProbability >= 30) PixelRainBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (day.precipProbability >= 30) t.accentText else t.textMuted,
+                        modifier = Modifier.width(38.dp)
                     )
                     Text(
-                        "${WeatherFormatters.formatTemp(day.tempMaxC, useFahrenheit)} / ${WeatherFormatters.formatTemp(day.tempMinC, useFahrenheit)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = PixelWarmPeach
+                        WeatherFormatters.formatTemp(day.tempMinC, useFahrenheit),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = t.textMuted,
+                        modifier = Modifier.width(32.dp)
                     )
+                    // Smooth Gradient Temperature Range Bar
+                    Canvas(
+                        modifier = Modifier.weight(1f).height(8.dp)
+                    ) {
+                        val r = CornerRadius(size.height / 2f, size.height / 2f)
+                        drawRoundRect(color = t.divider, cornerRadius = r)
+                        val barX = startFrac * size.width
+                        val barW = ((endFrac - startFrac) * size.width).coerceAtLeast(size.height)
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(t.tempRangeStart, t.tempRangeEnd),
+                                startX = barX,
+                                endX = barX + barW
+                            ),
+                            topLeft = Offset(barX, 0f),
+                            size = Size(barW, size.height),
+                            cornerRadius = r
+                        )
+                    }
+                    Text(
+                        WeatherFormatters.formatTemp(day.tempMaxC, useFahrenheit),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = TelemetryMonoFamily),
+                        color = t.textPrimary,
+                        modifier = Modifier.width(34.dp)
+                    )
+                }
+                if (idx < week.lastIndex) {
+                    HorizontalDivider(color = t.divider.copy(alpha = 0.6f))
                 }
             }
         }
@@ -826,12 +1383,13 @@ private fun SmartTelemetryBentoGrid(
     controller: SkyPulseDesktopController,
     modifier: Modifier
 ) {
+    val t = LocalSkyPulseTokens.current
     val c = bundle.consensus
     val moon = remember { MoonAstronomyCalculator.compute() }
     val visPair = WeatherFormatters.formatVisibility(c.visibilityKm, state.useMph)
     val skyLabs = remember(bundle) { SkyLabsEngine.compute(bundle) }
     val allTiles = listOf(
-        ForecastCardId.WIND_TILE to Triple("Wind & Gusts", WeatherFormatters.formatWind(c.windSpeedKmh, state.useMph), "Gusts ${WeatherFormatters.formatWind(c.windGustKmh, state.useMph)}"),
+        ForecastCardId.WIND_TILE to Triple("Wind & Gusts", WeatherFormatters.formatWind(c.windSpeedKmh, state.useMph), "Gusts ${WeatherFormatters.formatWind(c.windGustKmh, state.useMph)} • ${compassCardinal(c.windDirectionDeg)}"),
         ForecastCardId.UV_TILE to Triple("UV Index", String.format(Locale.US, "%.1f", c.uvIndex), if (c.uvIndex >= 6) "High exposure" else "Low–Moderate"),
         ForecastCardId.AIR_QUALITY_TILE to Triple("Air Quality", bundle.airQuality?.let { "AQI ${it.usAqi}" } ?: "N/A", bundle.airQuality?.categoryLabel ?: "Unavailable"),
         ForecastCardId.VISIBILITY_TILE to Triple("Visibility", "${visPair.first} ${visPair.second}", "Cloud cover ${c.cloudCoverPercent}%"),
@@ -846,52 +1404,51 @@ private fun SmartTelemetryBentoGrid(
             SmartCardVisibilityEngine.shouldDisplayCard(id, bundle, skyLabs, state.smartCardConfig)
     }
 
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SkyPulseCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Smart Telemetry Cards", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        if (state.smartCardConfig.masterEnabled)
-                            "Showing ${visibleTiles.size}/${allTiles.size} relevant cards (calm cards auto-hidden)"
-                        else
-                            "Smart auto-hide paused — showing all enabled cards",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                FilterChip(
+                SkyPulseSectionTitle(
+                    title = "Smart Telemetry Cards",
+                    subtitle = if (state.smartCardConfig.masterEnabled)
+                        "Showing ${visibleTiles.size}/${allTiles.size} active cards (calm cards auto-hidden)"
+                    else
+                        "Smart auto-hide paused — showing all enabled cards"
+                )
+                SkyPulsePill(
+                    label = if (state.smartCardConfig.masterEnabled) "Smart On" else "Show All",
                     selected = state.smartCardConfig.masterEnabled,
                     onClick = {
                         controller.updateSmartCardConfig(
                             state.smartCardConfig.copy(masterEnabled = !state.smartCardConfig.masterEnabled)
                         )
-                    },
-                    label = { Text(if (state.smartCardConfig.masterEnabled) "Smart On" else "Show All") }
+                    }
                 )
             }
 
             visibleTiles.chunked(2).forEach { rowItems ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowItems.forEach { (_, triple) ->
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(triple.first, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(triple.second, style = MaterialTheme.typography.titleLarge, color = PixelWarmPeach)
-                                Text(triple.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        SkyPulseSubCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(14.dp)) {
+                            Text(
+                                text = if (t.preferMonoNumbers) triple.first.uppercase(Locale.US) else triple.first,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = t.textMuted
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = triple.second,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = TelemetryMonoFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = t.accentText
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(triple.third, style = MaterialTheme.typography.bodySmall, color = t.textSecondary)
                         }
                     }
                     if (rowItems.size == 1) Spacer(Modifier.weight(1f))
@@ -907,6 +1464,7 @@ private fun CardCustomizerDialog(
     controller: SkyPulseDesktopController,
     onDismiss: () -> Unit
 ) {
+    val t = LocalSkyPulseTokens.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Customize Forecast Cards") },
@@ -923,8 +1481,8 @@ private fun CardCustomizerDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(cardId.label, style = MaterialTheme.typography.titleSmall)
-                            Text(cardId.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cardId.label, style = MaterialTheme.typography.titleSmall, color = t.textPrimary)
+                            Text(cardId.subtitle, style = MaterialTheme.typography.bodySmall, color = t.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { controller.moveCard(cardId, -1) }) {
                             Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move Up")
@@ -947,35 +1505,54 @@ private fun CardCustomizerDialog(
 }
 
 @Composable
-private fun MiniStat(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.Start) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun BannerCard(
+private fun BannerStrip(
+    badge: String,
     text: String,
-    containerColor: Color,
-    contentColor: Color,
+    accentColor: Color,
+    bgColor: Color,
+    borderColor: Color,
     onDismiss: (() -> Unit)?
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = containerColor,
+    val t = LocalSkyPulseTokens.current
+    SkyPulseSubCard(
+        backgroundColor = bgColor,
+        accentBorder = borderColor,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = contentColor, modifier = Modifier.weight(1f))
+            SkyPulseBadge(
+                text = badge,
+                textColor = if (t.theme.isDark) Color(0xFF090B0E) else Color.White,
+                backgroundColor = accentColor
+            )
+            Text(text, style = MaterialTheme.typography.bodySmall, color = t.textPrimary, modifier = Modifier.weight(1f))
             if (onDismiss != null) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = contentColor, modifier = Modifier.size(16.dp))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = t.textSecondary, modifier = Modifier.size(15.dp))
                 }
             }
         }
     }
+}
+
+private fun weatherCodeIcon(code: Int, isDay: Boolean): ImageVector = when (code) {
+    0 -> if (isDay) Icons.Default.WbSunny else Icons.Default.NightsStay
+    1, 2 -> if (isDay) Icons.Default.WbCloudy else Icons.Default.NightsStay
+    3 -> Icons.Default.Cloud
+    45, 48 -> Icons.Default.Dehaze
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> Icons.Default.WaterDrop
+    71, 73, 75, 77, 85, 86 -> Icons.Default.AcUnit
+    95, 96, 99 -> Icons.Default.Thunderstorm
+    else -> Icons.Default.Cloud
+}
+
+private fun compassCardinal(deg: Int): String {
+    val dirs = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    val norm = ((deg % 360) + 360) % 360
+    return dirs[((norm + 22.5) / 45.0).toInt() % 8]
 }

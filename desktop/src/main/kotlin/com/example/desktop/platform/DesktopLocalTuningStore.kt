@@ -63,6 +63,16 @@ class DesktopLocalTuningStore(private val store: WindowsJsonStore) {
     fun loadDarkTheme(): Boolean = store.getBoolean("dark_theme", true)
     fun saveDarkTheme(value: Boolean) = store.putBoolean("dark_theme", value)
 
+    fun loadVisualThemeName(): String? = store.getString("visual_theme")
+    fun saveVisualThemeName(themeName: String) = store.putString("visual_theme", themeName)
+
+    fun loadAppIconStyle(): AppIconStyle {
+        val raw = store.getString("app_icon_style", AppIconStyle.LIGHT.name)
+        return AppIconStyle.entries.firstOrNull { it.name == raw } ?: AppIconStyle.LIGHT
+    }
+
+    fun saveAppIconStyle(style: AppIconStyle) = store.putString("app_icon_style", style.name)
+
     fun loadForecastSource(): ForecastSource {
         val raw = store.getString("forecast_source", ForecastSource.AUTO_CONSENSUS.name)
         return ForecastSource.entries.firstOrNull { it.name == raw } ?: ForecastSource.AUTO_CONSENSUS
