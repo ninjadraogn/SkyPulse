@@ -42,6 +42,7 @@
         "useMph": { "type": "boolean", "description": "Wind speed display unit preference" },
         "voiceAutoRead": { "type": "boolean", "description": "Automatically read voice responses aloud" },
         "alertLevel": { "type": "string", "enum": ["ALL", "MODERATE", "SEVERE", "EXTREME"], "description": "Minimum alert severity filter" },
+        "portableProfileJson": { "type": "string", "description": "Optional non-PII SettingsProfileEngine JSON string (max 32768 chars) synced across Android and desktop devices" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
       },

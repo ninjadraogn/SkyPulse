@@ -132,7 +132,9 @@ B. ANDROID-SPECIFIC ADAPTERS (MUST REPLACE WITH WINDOWS EQUIVALENTS)
    - data/alerts/SevereWeatherMonitorJobService.kt (JobScheduler -> Timer/Task)
    - data/ai/VoiceAudioEngine.kt (Android Speech/TTS -> Windows Speech/Mute)
    - data/ai/AppCheckHelper.kt (Android Firebase App Check)
-   - data/firebase/* (Optional Google Cloud sync; keep OFF/optional on desktop)
+   - data/firebase/* (Universal Google Sign-In cloud sync — MUST target the
+     exact named Firestore database ID and schema documented in Section 3
+     (item 7) so Android and Windows sync settings and saved locations seamlessly!)
    - widget/SkyPulseWeatherWidget.kt & widget/SkyPulseWidgetSuite.kt
      (Android AppWidgets -> Windows tray popup / optional floating mini-window)
 
@@ -211,6 +213,65 @@ C. UI SCREENS TO ADAPT FOR DESKTOP LAYOUT (Side Navigation Rail + Wide Grid)
      ("92% • 3 stn (1 local)").
    - Optional E2EE weather check-ins with coarse geographic zones (1–25 km),
      offline QR sharing, and store-and-forward auto-relay.
+
+7. Universal Google Sign-In & Cross-Device Cloud Sync Contract (Android <-> Windows)
+   Both Android and Windows share the same Firebase project and user UID so
+   signing in with Google syncs saved locations and non-PII settings live:
+
+   - CRITICAL NAMED FIRESTORE DATABASE ID (NEVER use `(default)`!):
+     Read `firestore_database_id` from
+     `app/src/main/res/values/firebase_applet_config.xml`:
+     `ai-studio-android-skypulse-fca132ee-fa98-45d4-a5fe-eeac6e1cff77`
+     Every Firestore REST/SDK call on Windows MUST address this named database:
+     `projects/{projectId}/databases/ai-studio-android-skypulse-fca132ee-fa98-45d4-a5fe-eeac6e1cff77/documents/...`
+
+   - GOOGLE SIGN-IN ON WINDOWS DESKTOP:
+     Use system browser OAuth 2.0 + PKCE with localhost loopback redirect to
+     obtain a Google ID token, then exchange it with Firebase Auth
+     (`accounts:signInWithIdp`) so Firebase assigns the exact same `uid` as
+     Android Credential Manager. Never use Anonymous Auth or Email/Password.
+     Keep Private On-Device Mode available when signed out.
+
+   - SYNCED COLLECTION 1 — Saved Locations:
+     Path: `/users/{uid}/saved_locations/{locationId}`
+     Required fields (strictly enforced by `firestore.rules`):
+       * `userId`: string == auth.uid
+       * `name`: string (1..100 chars)
+       * `region`: string (0..100 chars)
+       * `country`: string (0..100 chars)
+       * `latitude`: number (-90.0..90.0)
+       * `longitude`: number (-180.0..180.0)
+       * `pinned`: boolean
+       * `createdAt`: server timestamp (immutable after create)
+       * `updatedAt`: server timestamp
+     Allowed partial update keys: `name`, `region`, `country`, `pinned`, `updatedAt`.
+     NEVER write an `"id"` field into the document body (reserved for `@DocumentId`).
+
+   - SYNCED COLLECTION 2 — Preferences & Portable Settings Profile:
+     Path: `/users/{uid}/preferences/settings` (fixed doc ID: `"settings"`)
+     Required fields:
+       * `userId`: string == auth.uid
+       * `useFahrenheit`: boolean
+       * `useMph`: boolean
+       * `voiceAutoRead`: boolean
+       * `alertLevel`: string in `['ALL', 'MODERATE', 'SEVERE', 'EXTREME']`
+       * `createdAt`: server timestamp (immutable after create)
+       * `updatedAt`: server timestamp
+     Optional cross-device field (backward compatible):
+       * `portableProfileJson`: string (<= 32768 chars) produced & parsed by
+         `SettingsProfileEngine` (schemaVersion 1). Syncs forecastSource,
+         summaryTone, stationWeights, autoDownweightOutliers, alertSchedule,
+         showHelpIcons, oledTrueBlack, layoutOrder, hiddenCards, and
+         smartCardsMasterEnabled automatically across Android and Windows.
+     Loop-guard rule: Cache `lastSyncedCloudProfileJson` so remote snapshot
+     updates do not trigger a redundant write back to Firestore.
+
+   - STRICT ZERO-PII / ZERO-SECRET SYNC BOUNDARY:
+     NEVER upload API keys (PWS, Community Networks, custom AI), E2EE circle
+     passphrases, emails, or device IDs to Firestore. Keep credentials strictly
+     on-device (AndroidKeyStore on Android, Windows DPAPI / Credential Manager
+     on Windows) and always pass `portableProfileJson` through
+     `SettingsProfileEngine.importJson()` to strip any forbidden keys.
 
 
 ================================================================================

@@ -132,6 +132,7 @@ import com.example.ui.alerts.AlertsScreen
 import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.AiConfigurationSheet
+import com.example.ui.components.AppIconManager
 import com.example.ui.components.BackgroundUsageSheet
 import com.example.ui.components.DebugLogSheet
 import com.example.ui.components.EncryptedSharingSecuritySheet
@@ -384,6 +385,7 @@ private fun SkyPulseMainApp(
     var showLayoutCustomizerSheet by remember { mutableStateOf(false) }
     var showSmartCardsSheet by remember { mutableStateOf(false) }
     var showSettingsProfileSheet by remember { mutableStateOf(false) }
+    var selectedAppIcon by remember(context) { mutableStateOf(AppIconManager.currentIcon(context)) }
     var activeMetricDetail by remember { mutableStateOf<BentoMetricDetailType?>(null) }
     var lastRenderedMetricDetail by remember { mutableStateOf<BentoMetricDetailType?>(null) }
     if (activeMetricDetail != null) {
@@ -1050,6 +1052,15 @@ private fun SkyPulseMainApp(
             onToggleAutoDownweightOutliers = viewModel::setAutoDownweightOutliers,
             outlierStationCount = outlierStationCount,
             onOpenSettingsProfile = { showSettingsProfileSheet = true },
+            selectedAppIcon = selectedAppIcon,
+            onSelectAppIcon = { variant ->
+                if (variant != selectedAppIcon && AppIconManager.switchIcon(context, variant)) {
+                    selectedAppIcon = variant
+                    scope.launch {
+                        snackbarHostState.showSnackbar("App icon switched to ${variant.label} — your home screen will refresh shortly")
+                    }
+                }
+            },
             onOpenDebugLog = { showDebugLogSheet = true },
             onSignInWithGoogle = {
                 onGoogleSignInClicked(

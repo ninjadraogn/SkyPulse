@@ -67,6 +67,7 @@ data class UserPreferencesDoc(
     val useMph: Boolean = true,
     val voiceAutoRead: Boolean = true,
     val alertLevel: String = "ALL",
+    val portableProfileJson: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

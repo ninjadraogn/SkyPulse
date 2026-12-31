@@ -239,7 +239,25 @@ test("UserPreferences: settings create & update succeed; arbitrary doc ID reject
     aliceDb.doc(`users/${ALICE_UID}/preferences/settings`).update({
       useFahrenheit: false,
       alertLevel: "SEVERE",
+      portableProfileJson: '{"app":"SkyPulse","schemaVersion":1,"oledTrueBlack":true}',
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Oversized portableProfileJson (> 32768 chars) rejected
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/preferences/settings`).update({
+      portableProfileJson: "x".repeat(33000),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user portableProfileJson update rejected
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(
+    bobDb.doc(`users/${ALICE_UID}/preferences/settings`).update({
+      portableProfileJson: '{"app":"SkyPulse","schemaVersion":1}',
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 

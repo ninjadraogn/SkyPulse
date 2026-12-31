@@ -133,6 +133,8 @@ fun SettingsAndAccountSheet(
     onToggleAutoDownweightOutliers: (Boolean) -> Unit = {},
     outlierStationCount: Int = 0,
     onOpenSettingsProfile: () -> Unit = {},
+    selectedAppIcon: AppIconVariant = AppIconVariant.DARK,
+    onSelectAppIcon: (AppIconVariant) -> Unit = {},
     onOpenDebugLog: () -> Unit,
     onSignInWithGoogle: () -> Unit = {},
     onSignOut: () -> Unit,
@@ -179,6 +181,7 @@ fun SettingsAndAccountSheet(
     val showLayoutButton = matches(SettingsCategory.UNITS_DISPLAY, "customize forecast layout cards reorder")
     val showSmartCardsCard = matches(SettingsCategory.UNITS_DISPLAY, "smart contextual cards dynamic auto hide rain wind uv aqi fog pollen")
     val showAutoDownweight = matches(SettingsCategory.AI_STATIONS, "outlier auto downweight station quality faulty sensor consensus")
+    val showAppIconPicker = matches(SettingsCategory.UNITS_DISPLAY, "app icon launcher dark light switch theme home screen")
     val showSettingsProfileCard = matches(SettingsCategory.DATA_SECURITY, "export import settings profile json backup restore portable non-pii")
     val showAuditAndWipe = matches(SettingsCategory.DATA_SECURITY, "privacy audit local data wipe delete reset backup keystore onboarding guide security github export")
     val showDebugLogButton = matches(SettingsCategory.DATA_SECURITY, "diagnostic debug log errors scrub redaction")
@@ -187,7 +190,7 @@ fun SettingsAndAccountSheet(
         showStormAudioCard || showRadarPaletteCard || showWidgetCard || showBackgroundCard ||
         showPwsCard || showCommunityNetworksCard || showSummaryTone || showFahrenheit || showWindMph || showAutoRead ||
         showLocalNotif || showBriefingCard || showHelpToggle || showOledToggle || showLayoutButton || showSmartCardsCard ||
-        showAutoDownweight || showSettingsProfileCard || showAuditAndWipe || showDebugLogButton
+        showAutoDownweight || showAppIconPicker || showSettingsProfileCard || showAuditAndWipe || showDebugLogButton
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -356,6 +359,13 @@ fun SettingsAndAccountSheet(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Customize radar and storm color palette", tint = Color.White.copy(alpha = 0.7f))
                     }
                 }
+            }
+
+            if (showAppIconPicker) {
+                AppIconPickerCard(
+                    selectedIcon = selectedAppIcon,
+                    onSelectIcon = onSelectAppIcon
+                )
             }
 
             if (showWidgetCard) {

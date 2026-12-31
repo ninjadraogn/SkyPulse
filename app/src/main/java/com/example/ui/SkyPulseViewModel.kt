@@ -536,6 +536,8 @@ class SkyPulseViewModel(
     private var previewsJob: Job? = null
     private var realtimeMonitorLoopJob: Job? = null
     private var hasAutoSelectedSaved = false
+    private var lastSyncedCloudProfileJson: String? = null
+    private var isApplyingRemoteCloudProfile = false
 
     init {
         refreshWeather(_activeLocation.value)
@@ -573,6 +575,20 @@ class SkyPulseViewModel(
                 }
                 if (list.isNotEmpty()) {
                     refreshSavedLocationPreviews(list)
+                }
+            }
+        }
+        if (currentUserId != com.example.data.firebase.LOCAL_PRIVATE_USER_ID) {
+            viewModelScope.launch {
+                preferencesState.collect { doc ->
+                    val remoteJson = doc.portableProfileJson.trim()
+                    if (remoteJson.isNotEmpty() && remoteJson != lastSyncedCloudProfileJson) {
+                        val imported = com.example.data.security.SettingsProfileEngine.importJson(remoteJson)
+                        if (imported is com.example.data.security.SettingsImportResult.Success) {
+                            lastSyncedCloudProfileJson = remoteJson
+                            applyRemoteCloudSettingsProfile(imported.profile)
+                        }
+                    }
                 }
             }
         }
@@ -1246,6 +1262,7 @@ class SkyPulseViewModel(
     fun selectForecastSource(source: ForecastSource) {
         _forecastSource.value = source
         localTuningStore.saveForecastSource(source)
+        syncPortableProfileToCloudIfSignedIn()
         AppDebugLogger.info(DebugCategory.WEATHER, "Switched forecast source to ${source.label}")
         val raw = rawWeatherBundle ?: return
         val resolved = applyForecastView(raw, _stationWeights.value, source)
@@ -1258,6 +1275,7 @@ class SkyPulseViewModel(
         if (_summaryTone.value == tone) return
         _summaryTone.value = tone
         localTuningStore.saveSummaryTone(tone)
+        syncPortableProfileToCloudIfSignedIn()
         AppDebugLogger.info(DebugCategory.AI, "Switched forecast summary tone to ${tone.label}")
         val bundle = (_weatherState.value as? WeatherUiState.Success)?.bundle
         if (bundle != null && _aiConfig.value.isDailySummaryActive) {
@@ -1307,12 +1325,14 @@ class SkyPulseViewModel(
         val normalized = config.normalized()
         _forecastLayoutConfig.value = normalized
         localTuningStore.saveForecastLayoutConfig(normalized)
+        syncPortableProfileToCloudIfSignedIn()
     }
 
     fun updateSmartCardVisibilityConfig(config: com.example.data.weather.SmartCardVisibilityConfig) {
         val normalized = config.normalized()
         _smartCardVisibilityConfig.value = normalized
         localTuningStore.saveSmartCardVisibilityConfig(normalized)
+        syncPortableProfileToCloudIfSignedIn()
     }
 
     fun acknowledgeAlert(alert: com.example.data.weather.SevereAlert) {
@@ -1336,17 +1356,20 @@ class SkyPulseViewModel(
     fun setShowHelpIcons(enabled: Boolean) {
         _showHelpIcons.value = enabled
         localTuningStore.setShowHelpIconsEnabled(enabled)
+        syncPortableProfileToCloudIfSignedIn()
     }
 
     fun setOledTrueBlack(enabled: Boolean) {
         _oledTrueBlack.value = enabled
         localTuningStore.setOledTrueBlackEnabled(enabled)
+        syncPortableProfileToCloudIfSignedIn()
     }
 
     fun setAutoDownweightOutliers(enabled: Boolean) {
         _autoDownweightOutliers.value = enabled
         localTuningStore.setAutoDownweightOutliersEnabled(enabled)
         recomputeCurrentWeatherWithPws()
+        syncPortableProfileToCloudIfSignedIn()
     }
 
     fun toggleStormPrepItem(itemId: String) {
@@ -1381,19 +1404,8 @@ class SkyPulseViewModel(
         profile: com.example.data.security.PortableSettingsProfile,
         strippedKeys: List<String> = emptyList()
     ) {
-        selectForecastSource(profile.forecastSource)
-        setSummaryTone(profile.summaryTone)
-        updateStationWeights(profile.stationWeights)
-        setAutoDownweightOutliers(profile.autoDownweightOutliers)
-        updateAlertScheduleConfig(profile.alertScheduleConfig)
-        setShowHelpIcons(profile.showHelpIcons)
-        setOledTrueBlack(profile.oledTrueBlack)
-        updateForecastLayoutConfig(
-            com.example.data.security.SettingsProfileEngine.applyToLayout(_forecastLayoutConfig.value, profile)
-        )
-        updateSmartCardVisibilityConfig(
-            com.example.data.security.SettingsProfileEngine.applyToSmartCards(_smartCardVisibilityConfig.value, profile)
-        )
+        applyRemoteCloudSettingsProfile(profile)
+        syncPortableProfileToCloudIfSignedIn()
         _bannerMessage.value = if (strippedKeys.isNotEmpty()) {
             "Profile imported (${strippedKeys.size} sensitive field(s) ignored)"
         } else {
@@ -1401,10 +1413,42 @@ class SkyPulseViewModel(
         }
     }
 
+    private fun applyRemoteCloudSettingsProfile(profile: com.example.data.security.PortableSettingsProfile) {
+        isApplyingRemoteCloudProfile = true
+        try {
+            selectForecastSource(profile.forecastSource)
+            setSummaryTone(profile.summaryTone)
+            updateStationWeights(profile.stationWeights)
+            setAutoDownweightOutliers(profile.autoDownweightOutliers)
+            updateAlertScheduleConfig(profile.alertScheduleConfig)
+            setShowHelpIcons(profile.showHelpIcons)
+            setOledTrueBlack(profile.oledTrueBlack)
+            updateForecastLayoutConfig(
+                com.example.data.security.SettingsProfileEngine.applyToLayout(_forecastLayoutConfig.value, profile)
+            )
+            updateSmartCardVisibilityConfig(
+                com.example.data.security.SettingsProfileEngine.applyToSmartCards(_smartCardVisibilityConfig.value, profile)
+            )
+        } finally {
+            isApplyingRemoteCloudProfile = false
+        }
+    }
+
+    private fun syncPortableProfileToCloudIfSignedIn() {
+        if (currentUserId == com.example.data.firebase.LOCAL_PRIVATE_USER_ID || isApplyingRemoteCloudProfile) return
+        val json = com.example.data.security.SettingsProfileEngine.exportJson(buildPortableSettingsProfile())
+        if (json == lastSyncedCloudProfileJson) return
+        lastSyncedCloudProfileJson = json
+        viewModelScope.launch {
+            dataRepository.savePortableSettingsProfile(currentUserId, json)
+        }
+    }
+
     fun updateAlertScheduleConfig(config: AlertScheduleConfig) {
         val clean = config.sanitized
         _alertScheduleConfig.value = clean
         localTuningStore.saveAlertScheduleConfig(clean)
+        syncPortableProfileToCloudIfSignedIn()
     }
 
     fun sendTestMorningBriefing() {
@@ -1438,6 +1482,7 @@ class SkyPulseViewModel(
     fun updateStationWeights(config: StationWeightConfig) {
         _stationWeights.value = config
         localTuningStore.saveWeights(config)
+        syncPortableProfileToCloudIfSignedIn()
         val raw = rawWeatherBundle ?: return
         val resolved = applyForecastView(raw, config, _forecastSource.value)
         _weatherState.value = WeatherUiState.Success(resolved)

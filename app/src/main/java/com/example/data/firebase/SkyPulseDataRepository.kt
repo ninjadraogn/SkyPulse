@@ -39,6 +39,7 @@ interface SkyPulseDataRepository {
         voiceAutoRead: Boolean,
         alertLevel: String
     ): Result<Unit>
+    suspend fun savePortableSettingsProfile(userId: String, profileJson: String): Result<Unit>
 }
 
 private const val LOCAL_USER_PREFS = "skypulse_private_local_data"
@@ -158,22 +159,43 @@ class LocalPrivateDataRepository(context: Context) : SkyPulseDataRepository {
         alertLevel: String
     ): Result<Unit> {
         val safeLevel = if (alertLevel in setOf("ALL", "MODERATE", "SEVERE", "EXTREME")) alertLevel else "ALL"
+        val existingProfile = preferencesFlow.value.portableProfileJson
         val updated = UserPreferencesDoc(
             userId = LOCAL_PRIVATE_USER_ID,
             useFahrenheit = useFahrenheit,
             useMph = useMph,
             voiceAutoRead = voiceAutoRead,
             alertLevel = safeLevel,
+            portableProfileJson = existingProfile,
             updatedAt = Timestamp.now()
         )
+        persistPreferences(updated)
+        preferencesFlow.value = updated
+        return Result.success(Unit)
+    }
+
+    override suspend fun savePortableSettingsProfile(userId: String, profileJson: String): Result<Unit> {
+        if (profileJson.length > 32_768) {
+            return Result.failure(IllegalArgumentException("Portable profile exceeds 32 KB limit."))
+        }
+        val current = preferencesFlow.value
+        val updated = current.copy(
+            portableProfileJson = profileJson,
+            updatedAt = Timestamp.now()
+        )
+        persistPreferences(updated)
+        preferencesFlow.value = updated
+        return Result.success(Unit)
+    }
+
+    private fun persistPreferences(updated: UserPreferencesDoc) {
         val obj = JSONObject()
             .put("useFahrenheit", updated.useFahrenheit)
             .put("useMph", updated.useMph)
             .put("voiceAutoRead", updated.voiceAutoRead)
             .put("alertLevel", updated.alertLevel)
+            .put("portableProfileJson", updated.portableProfileJson)
         prefs.edit().putString(KEY_LOCAL_PREFS, obj.toString()).apply()
-        preferencesFlow.value = updated
-        return Result.success(Unit)
     }
 
     private fun loadLocationsFromDisk(): List<SavedLocationDoc> {
@@ -235,7 +257,8 @@ class LocalPrivateDataRepository(context: Context) : SkyPulseDataRepository {
                 useFahrenheit = obj.optBoolean("useFahrenheit", true),
                 useMph = obj.optBoolean("useMph", true),
                 voiceAutoRead = obj.optBoolean("voiceAutoRead", false),
-                alertLevel = obj.optString("alertLevel", "ALL")
+                alertLevel = obj.optString("alertLevel", "ALL"),
+                portableProfileJson = obj.optString("portableProfileJson", "")
             )
         } catch (_: Exception) {
             UserPreferencesDoc(userId = LOCAL_PRIVATE_USER_ID)

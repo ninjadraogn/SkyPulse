@@ -1,7 +1,11 @@
 package com.example.data.security
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import com.example.ui.components.AppIconManager
+import com.example.ui.components.AppIconVariant
 import com.example.data.alerts.AlertScheduleConfig
 import com.example.data.weather.AirQualityMetrics
 import com.example.data.weather.AlertSeverity
@@ -192,6 +196,26 @@ class SettingsProfileAndGuidanceTest {
         store.clearAll()
         assertTrue(store.isAutoDownweightOutliersEnabled())
         assertTrue(store.loadStormPrepCheckedIds().isEmpty())
+    }
+
+    @Test
+    fun appIconManager_switchesBetweenDarkAndLightAliases() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val pm = context.packageManager
+        val darkComponent = ComponentName(context.packageName, AppIconVariant.DARK.aliasClassName)
+        val lightComponent = ComponentName(context.packageName, AppIconVariant.LIGHT.aliasClassName)
+
+        assertEquals(AppIconVariant.DARK, AppIconManager.currentIcon(context))
+
+        assertTrue(AppIconManager.switchIcon(context, AppIconVariant.LIGHT))
+        assertEquals(AppIconVariant.LIGHT, AppIconManager.currentIcon(context))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(lightComponent))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(darkComponent))
+
+        assertTrue(AppIconManager.switchIcon(context, AppIconVariant.DARK))
+        assertEquals(AppIconVariant.DARK, AppIconManager.currentIcon(context))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(darkComponent))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(lightComponent))
     }
 
     private fun sampleBundle(

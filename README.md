@@ -68,4 +68,4 @@ Requires JDK 21 (optional desktop utilities: `libsecret-tools` for GNOME Keyring
    .\gradlew.bat :desktop:packageMsi
    ```
 
-See `SECURITY.md` for security architecture details and reporting guidance.
+See `SECURITY.md` for public security policy and reporting guidance, and `ANTIGRAVITY_SECURITY_AND_PRACTICES.md` for cross-platform (Android & Desktop) security code architecture, engineering practices, and pre-push verification rules.

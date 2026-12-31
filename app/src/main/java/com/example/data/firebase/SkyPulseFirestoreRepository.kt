@@ -312,4 +312,44 @@ class SkyPulseFirestoreRepository(
             Result.failure(e)
         }
     }
+
+    override suspend fun savePortableSettingsProfile(userId: String, profileJson: String): Result<Unit> {
+        val path = "users/$userId/preferences/$SETTINGS_DOC_ID"
+        return try {
+            val uid = requireUserId(userId)
+            require(profileJson.length <= 32_768) {
+                "Portable settings profile exceeds 32 KB Firestore rule limit."
+            }
+            val docRef = db.collection("users").document(uid)
+                .collection("preferences").document(SETTINGS_DOC_ID)
+            val existingSnap = docRef.get().await()
+            if (existingSnap.exists()) {
+                docRef.update(
+                    mapOf(
+                        "portableProfileJson" to profileJson,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "useFahrenheit" to true,
+                        "useMph" to true,
+                        "voiceAutoRead" to true,
+                        "alertLevel" to "ALL",
+                        "portableProfileJson" to profileJson,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
 }

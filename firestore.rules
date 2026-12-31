@@ -85,6 +85,9 @@ service cloud.firestore {
              data.useMph is bool &&
              data.voiceAutoRead is bool &&
              data.alertLevel is string && data.alertLevel in ['ALL', 'MODERATE', 'SEVERE', 'EXTREME'] &&
+             (!('portableProfileJson' in data) || (
+               data.portableProfileJson is string && data.portableProfileJson.size() <= 32768
+             )) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -165,7 +168,7 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'userId', 'useFahrenheit', 'useMph', 'voiceAutoRead',
-                           'alertLevel', 'createdAt', 'updatedAt'
+                           'alertLevel', 'portableProfileJson', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidUserPreferences(incoming(), userId);
 
@@ -175,7 +178,8 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'useFahrenheit', 'useMph', 'voiceAutoRead', 'alertLevel', 'updatedAt'
+                           'useFahrenheit', 'useMph', 'voiceAutoRead', 'alertLevel',
+                           'portableProfileJson', 'updatedAt'
                          ]);
 
         allow delete: if isOwner(userId) && prefId == 'settings';
