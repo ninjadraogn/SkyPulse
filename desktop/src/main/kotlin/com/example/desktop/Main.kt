@@ -292,16 +292,12 @@ private fun DesktopTelemetryHeaderBar(
                 color = t.textPrimary
             )
 
-            // Live location + consensus readout pill
-            Surface(
-                shape = RoundedCornerShape(t.pillRadius),
-                color = t.cardSubtleBg,
-                border = BorderStroke(1.dp, t.cardBorder)
-            ) {
+            // Subtle live sync indicator (uncluttered!)
+            if (c != null) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(start = 4.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -310,16 +306,9 @@ private fun DesktopTelemetryHeaderBar(
                             .background(if (state.isOfflineFallback) t.warn else t.good)
                     )
                     Text(
-                        text = buildString {
-                            append(loc.name.uppercase(Locale.US))
-                            append(" • ")
-                            append(String.format(Locale.US, "%.2f°, %.2f°", loc.latitude, loc.longitude))
-                            if (c != null) {
-                                append(" • CONSENSUS ${c.agreementScorePercent}% (${c.activeStationCount} STN)")
-                            }
-                        },
+                        text = if (state.isOfflineFallback) "Offline cache" else "${c.agreementScorePercent}% consensus • ${c.activeStationCount} stations",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = TelemetryMonoFamily),
-                        color = t.textSecondary,
+                        color = t.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

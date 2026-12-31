@@ -111,6 +111,7 @@ data class SkyPulseDesktopUiState(
     val stationQualityMap: Map<String, StationQualityAssessment> = emptyMap(),
     val outdoorPlan: OutdoorWindowPlan? = null,
     val layoutConfig: ForecastLayoutConfig = ForecastLayoutConfig(),
+    val modularWorkspace: ModularWorkspaceConfig = ModularWorkspaceConfig(),
     val smartCardConfig: SmartCardVisibilityConfig = SmartCardVisibilityConfig(),
 
     // Community Networks & PWS
@@ -235,6 +236,7 @@ class SkyPulseDesktopController(
             forecastSource = tuningStore.loadForecastSource(),
             summaryTone = tuningStore.loadSummaryTone(),
             layoutConfig = tuningStore.loadLayoutConfig(),
+            modularWorkspace = ModularWorkspaceConfig.fromJsonString(tuningStore.loadModularWorkspaceJson()),
             smartCardConfig = tuningStore.loadSmartCardVisibilityConfig(),
             enabledCommunityNetworks = tuningStore.loadEnabledCommunityNetworks(),
             configuredCommunityNetworks = communityCredentialStore.configuredNetworkIds(),
@@ -557,6 +559,37 @@ class SkyPulseDesktopController(
         val defaults = ForecastLayoutConfig()
         tuningStore.saveLayoutConfig(defaults)
         _state.update { it.copy(layoutConfig = defaults) }
+    }
+
+    // --- Modular Drag-and-Drop Dashboard Workspace ---
+
+    private fun saveWorkspace(updated: ModularWorkspaceConfig) {
+        tuningStore.saveModularWorkspaceJson(updated.toJsonString())
+        _state.update { it.copy(modularWorkspace = updated) }
+    }
+
+    fun selectWorkspacePreset(preset: DashboardWorkspacePreset) {
+        saveWorkspace(_state.value.modularWorkspace.copy(activePreset = preset))
+    }
+
+    fun reorderDashboardModule(fromId: DashboardModuleId, toId: DashboardModuleId) {
+        saveWorkspace(_state.value.modularWorkspace.moveSlot(fromId, toId))
+    }
+
+    fun removeDashboardModule(id: DashboardModuleId) {
+        saveWorkspace(_state.value.modularWorkspace.removeModule(id))
+    }
+
+    fun addDashboardModule(id: DashboardModuleId) {
+        saveWorkspace(_state.value.modularWorkspace.addModule(id))
+    }
+
+    fun cycleDashboardModuleSpan(id: DashboardModuleId) {
+        saveWorkspace(_state.value.modularWorkspace.cycleSpan(id))
+    }
+
+    fun resetActiveWorkspacePreset() {
+        saveWorkspace(_state.value.modularWorkspace.resetActivePreset())
     }
 
     // --- Community Networks & PWS ---

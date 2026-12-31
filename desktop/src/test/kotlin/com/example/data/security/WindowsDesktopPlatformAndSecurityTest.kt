@@ -380,4 +380,40 @@ class WindowsDesktopPlatformAndSecurityTest {
 
         paths.wipeAllFiles()
     }
+
+    @Test
+    fun modularWorkspace_supportsDragReorderHideAddResizeAndJsonRoundTrip() {
+        val paths = WindowsAppDataPaths.createTempForTest("skypulse-modular-")
+        val tuning = DesktopLocalTuningStore(WindowsJsonStore(paths.settingsFile))
+
+        var cfg = com.example.desktop.state.ModularWorkspaceConfig()
+        assertEquals(com.example.desktop.state.DashboardWorkspacePreset.COMMUTER, cfg.activePreset)
+        assertTrue(cfg.activeSlots.any { it.id == com.example.desktop.state.DashboardModuleId.HERO })
+
+        // Drag-reorder WIND_COMPASS to HERO's position
+        cfg = cfg.moveSlot(
+            com.example.desktop.state.DashboardModuleId.WIND_COMPASS,
+            com.example.desktop.state.DashboardModuleId.HERO
+        )
+        assertEquals(com.example.desktop.state.DashboardModuleId.WIND_COMPASS, cfg.activeSlots.first().id)
+
+        // Hide COMMUTE and verify it moves to Widget Library
+        cfg = cfg.removeModule(com.example.desktop.state.DashboardModuleId.COMMUTE)
+        assertFalse(cfg.activeSlots.any { it.id == com.example.desktop.state.DashboardModuleId.COMMUTE })
+        assertTrue(com.example.desktop.state.DashboardModuleId.COMMUTE in cfg.availableModulesToAdd)
+
+        // Resize WIND_COMPASS (1 -> 2) and add STATIONS back
+        cfg = cfg.cycleSpan(com.example.desktop.state.DashboardModuleId.WIND_COMPASS)
+        assertEquals(2, cfg.activeSlots.first { it.id == com.example.desktop.state.DashboardModuleId.WIND_COMPASS }.span)
+        cfg = cfg.addModule(com.example.desktop.state.DashboardModuleId.STATIONS)
+        assertTrue(cfg.activeSlots.any { it.id == com.example.desktop.state.DashboardModuleId.STATIONS })
+
+        // Persist & reload cleanly via DesktopLocalTuningStore
+        tuning.saveModularWorkspaceJson(cfg.toJsonString())
+        val reloaded = com.example.desktop.state.ModularWorkspaceConfig.fromJsonString(tuning.loadModularWorkspaceJson())
+        assertEquals(cfg.activePreset, reloaded.activePreset)
+        assertEquals(cfg.activeSlots, reloaded.activeSlots)
+
+        paths.wipeAllFiles()
+    }
 }

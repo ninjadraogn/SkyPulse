@@ -37,7 +37,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
             packageName = "SkyPulse Weather"
-            packageVersion = "1.4.0"
+            packageVersion = "1.5.0"
             description = "Privacy-first multi-station consensus weather dashboard for Windows & Linux"
             vendor = "SkyPulse Weather"
 

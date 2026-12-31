@@ -16,7 +16,7 @@ import java.nio.file.Files
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-const val SKYPULSE_DESKTOP_VERSION = "1.4.0"
+const val SKYPULSE_DESKTOP_VERSION = "1.5.0"
 const val SKYPULSE_GITHUB_OWNER = "ninjadraogn"
 const val SKYPULSE_GITHUB_REPO = "SkyPulse"
 

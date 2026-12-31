@@ -66,6 +66,9 @@ class DesktopLocalTuningStore(private val store: WindowsJsonStore) {
     fun loadVisualThemeName(): String? = store.getString("visual_theme")
     fun saveVisualThemeName(themeName: String) = store.putString("visual_theme", themeName)
 
+    fun loadModularWorkspaceJson(): String? = store.getString("modular_workspace_v1")
+    fun saveModularWorkspaceJson(rawJson: String) = store.putString("modular_workspace_v1", rawJson)
+
     fun loadAppIconStyle(): AppIconStyle {
         val raw = store.getString("app_icon_style", AppIconStyle.LIGHT.name)
         return AppIconStyle.entries.firstOrNull { it.name == raw } ?: AppIconStyle.LIGHT
