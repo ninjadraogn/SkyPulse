@@ -59,6 +59,9 @@ A. PURE / HIGHLY REUSABLE LOGIC (Minimal or zero Android dependencies)
    - data/weather/OutdoorWindowPlannerEngine.kt
      Scores hourly comfort (rain, wind, temperature band 15-24C, UV), picks
      the best contiguous 2-hour daylight window, and rates AM/PM commutes.
+   - data/weather/DailyGuidanceEngine.kt
+     Pure clothing/gear tips engine (What to Wear) and hazard-aware Storm Prep
+     checklist builder (Basics, Alerts, Flood, Wind, Winter, Heat).
    - data/weather/SmartCardVisibilityRules.kt
      Dynamic auto-hide/show rules for weather-sensitive cards (rain, wind, UV,
      AQI, visibility, pollen, cloud gusts) with user thresholds & master pause.
@@ -99,6 +102,16 @@ A. PURE / HIGHLY REUSABLE LOGIC (Minimal or zero Android dependencies)
    - data/mesh/MeshConsensusEngine.kt
    - data/mesh/MeshQrCodeEncoder.kt
    - data/mesh/MeshSharingConfig.kt
+   - data/alerts/AlertLifecycleHelper.kt
+     Extracted alert history merge/persistence, acknowledge/unacknowledge, and
+     test morning briefing helper decoupled from SkyPulseViewModel.
+   - data/weather/CommunityNetworkHelper.kt
+     Extracted community network toggle, credential hygiene, and SSRF-safe host
+     validation helper (reuses CustomEndpointValidator).
+   - data/security/SettingsProfileEngine.kt
+     Portable non-PII JSON settings profile export/import (64 KB cap, schema
+     validation, auto-strips forbidden keys like apiKey, token, passphrase,
+     email, location, lat/lon, user/uid).
    - data/security/PublicRepoPrivacyChecker.kt
 
    AI Config (optional, OFF by default):
@@ -126,16 +139,18 @@ B. ANDROID-SPECIFIC ADAPTERS (MUST REPLACE WITH WINDOWS EQUIVALENTS)
 C. UI SCREENS TO ADAPT FOR DESKTOP LAYOUT (Side Navigation Rail + Wide Grid)
    - ui/SkyPulseViewModel.kt (central state orchestrator — good candidate to
      keep split into Weather, Alerts, Mesh, and Settings controllers on Windows)
-   - ui/forecast/* (ForecastScreen, OutdoorPlannerCard, InteractiveTrendChartCard,
-     PixelWeatherCards, PixelWeatherBentoGrid, CardCustomizerSheet,
-     CommunityStationNetworksSheet, PersonalWeatherStationUi, etc.)
+   - ui/forecast/* (ForecastScreen, OutdoorPlannerCard, WhatToWearCard,
+     InteractiveTrendChartCard, PixelWeatherCards, PixelWeatherBentoGrid,
+     CardCustomizerSheet, CommunityStationNetworksSheet,
+     PersonalWeatherStationUi, etc.)
    - ui/radar/* (RadarScreen, RadarStationInspectorSheet, RadarOverlaysAndCards,
      RadarPlaybackControlBar, RadarProToolsAndInspector, StormAlertAudioSheet,
      RadarPaletteSheet, MultiStationRadarSheet, etc.)
-   - ui/alerts/* (AlertsScreen, AlertHistorySheet)
-   - ui/components/* (SettingsAndAccountSheet, BriefingAndQuietHoursSheet,
-     MultiCityComparisonSheet, SmartCardsSettingsSheet, DebugLogSheet,
-     EncryptedSharingSecuritySheet, MeshQrAndSetupSheets, etc.)
+   - ui/alerts/* (AlertsScreen, AlertHistorySheet, StormPrepChecklistCard)
+   - ui/components/* (SettingsAndAccountSheet, SettingsProfileSheet,
+     BriefingAndQuietHoursSheet, MultiCityComparisonSheet,
+     SmartCardsSettingsSheet, DebugLogSheet, EncryptedSharingSecuritySheet,
+     MeshQrAndSetupSheets, etc.)
    - ui/voice/VoiceCopilotScreen.kt (optional, hidden unless AI enabled)
    - ui/theme/* (Color.kt, Theme.kt, Type.kt — dark-first warm peach/sand M3)
 
@@ -179,8 +194,18 @@ C. UI SCREENS TO ADAPT FOR DESKTOP LAYOUT (Side Navigation Rail + Wide Grid)
      export.
    - Daily morning weather briefing notification + quiet hours schedule with
      optional bypass for EXTREME warnings.
+   - Interactive hazard-aware Storm Prep Checklist card (persists checked IDs
+     locally and wipes on Reset or Wipe All Local Data).
 
-5. Multi-City Comparison, Widgets & Optional Encrypted Mesh
+5. Everyday Guidance, Portable Profiles & Quality Controls
+   - What to Wear & gear tips card on the Forecast grid (layers, rain, wind,
+     UV, ice traction, AQI, hydration advice).
+   - Auto-Downweight Outlier Stations toggle in Settings with live outlier
+     count readout.
+   - Portable non-PII Settings Profile Export / Import (JSON, max 64 KB,
+     automatically strips keys, passphrases, emails, and locations).
+
+6. Multi-City Comparison, Widgets & Optional Encrypted Mesh
    - Side-by-side multi-city comparison view.
    - Desktop mini-widget / tray readout mirroring home widget consensus badge
      ("92% • 3 stn (1 local)").
@@ -215,6 +240,7 @@ C. UI SCREENS TO ADAPT FOR DESKTOP LAYOUT (Side Navigation Rail + Wide Grid)
 ================================================================================
 
 Location: app/src/test/java/com/example/
+- data/security/SettingsProfileAndGuidanceTest.kt
 - data/weather/StationQualityPlannerAndHistoryTest.kt
 - data/weather/CommunityNetworkIntegrationTest.kt
 - data/weather/CommunityStationNetworkEngineTest.kt
@@ -225,12 +251,16 @@ Location: app/src/test/java/com/example/
 - data/mesh/MeshSecurityAndCryptoTest.kt
 - data/security/PrivacyAndStorageHardeningTest.kt
 
-Latest Android verification status before handoff:
+Latest Android verification & CI status before handoff:
 - All listed Robolectric suites pass (`./gradlew :app:testDebugUnitTest`).
-- Android build succeeds cleanly.
-- Repo security scan clean (zero PII, zero hardcoded keys, zero unsafe redirects,
-  all 8 app SharedPreferences files excluded from backup/device transfer).
+- Android build succeeds cleanly with zero Kotlin compiler warnings.
+- GitHub Actions workflow `.github/workflows/ci.yml` runs backup-rule checks,
+  automated secret/PII/redirect scanning, unit tests, and debug APK assembly
+  on every push and pull request.
 - Public `README.md` and `SECURITY.md` already exist at the repository root.
+- Repo security note: `WeatherApiClient.kt` uses a generic non-PII User-Agent
+  (`SkyPulseWeatherApp/1.0`) — replace with your team's app contact URL/email
+  only if required for production distribution, never commit personal emails.
 
 
 ================================================================================

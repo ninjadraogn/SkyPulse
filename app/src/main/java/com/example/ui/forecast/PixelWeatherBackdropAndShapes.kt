@@ -141,7 +141,7 @@ fun AtmosphericWeatherBackdrop(
             )
             // Soft diagonal sunbeams drifting subtly with cloud phase
             for (beam in 0..3) {
-                val sway = sin((drift * 2f * PI + beam * 1.1).toDouble()).toFloat() * 0.03f
+                val sway = sin(drift * 2f * PI + beam * 1.1).toFloat() * 0.03f
                 val beamPath = Path().apply {
                     val startX = sunCenter.x - w * (0.04f + beam * 0.06f)
                     val endSpread = w * (0.24f + beam * 0.18f + sway)
@@ -188,7 +188,7 @@ fun AtmosphericWeatherBackdrop(
                 0.88f to 0.31f, 0.18f to 0.42f
             )
             starSeeds.forEachIndexed { idx, (sx, sy) ->
-                val wave = sin((drift * 4f * PI + idx * 1.15).toDouble()).toFloat()
+                val wave = sin(drift * 4f * PI + idx * 1.15).toFloat()
                 val twinkle = (0.38f + 0.42f * (wave * 0.5f + 0.5f)) * starOpacityScale
                 drawCircle(
                     color = Color(0xFFEAF2FF).copy(alpha = twinkle.coerceIn(0.12f, 0.88f)),
@@ -268,7 +268,7 @@ fun AtmosphericWeatherBackdrop(
                 val depth = if (i % 3 == 0) 1.0f else if (i % 2 == 0) 0.7f else 0.45f
                 val speed = 0.55f + depth * 0.45f
                 val baseX = ((i * 0.173f) % 1.0f) * w
-                val sway = sin((particlePhase * 2f * PI + i * 0.85).toDouble()).toFloat() * (14f * depth)
+                val sway = sin(particlePhase * 2f * PI + i * 0.85).toFloat() * (14f * depth)
                 val y = (((i * 0.137f) + particlePhase * speed) % 1.0f) * h
                 val x = (baseX + sway + w) % w
                 drawCircle(

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
@@ -128,6 +129,10 @@ fun SettingsAndAccountSheet(
     onOpenSmartCardsSettings: () -> Unit = {},
     alertScheduleConfig: AlertScheduleConfig = AlertScheduleConfig(),
     onOpenBriefingSettings: () -> Unit = {},
+    autoDownweightOutliers: Boolean = true,
+    onToggleAutoDownweightOutliers: (Boolean) -> Unit = {},
+    outlierStationCount: Int = 0,
+    onOpenSettingsProfile: () -> Unit = {},
     onOpenDebugLog: () -> Unit,
     onSignInWithGoogle: () -> Unit = {},
     onSignOut: () -> Unit,
@@ -173,6 +178,8 @@ fun SettingsAndAccountSheet(
     val showOledToggle = matches(SettingsCategory.UNITS_DISPLAY, "pure oled true black dark mode battery gradient display")
     val showLayoutButton = matches(SettingsCategory.UNITS_DISPLAY, "customize forecast layout cards reorder")
     val showSmartCardsCard = matches(SettingsCategory.UNITS_DISPLAY, "smart contextual cards dynamic auto hide rain wind uv aqi fog pollen")
+    val showAutoDownweight = matches(SettingsCategory.AI_STATIONS, "outlier auto downweight station quality faulty sensor consensus")
+    val showSettingsProfileCard = matches(SettingsCategory.DATA_SECURITY, "export import settings profile json backup restore portable non-pii")
     val showAuditAndWipe = matches(SettingsCategory.DATA_SECURITY, "privacy audit local data wipe delete reset backup keystore onboarding guide security github export")
     val showDebugLogButton = matches(SettingsCategory.DATA_SECURITY, "diagnostic debug log errors scrub redaction")
 
@@ -180,7 +187,7 @@ fun SettingsAndAccountSheet(
         showStormAudioCard || showRadarPaletteCard || showWidgetCard || showBackgroundCard ||
         showPwsCard || showCommunityNetworksCard || showSummaryTone || showFahrenheit || showWindMph || showAutoRead ||
         showLocalNotif || showBriefingCard || showHelpToggle || showOledToggle || showLayoutButton || showSmartCardsCard ||
-        showAuditAndWipe || showDebugLogButton
+        showAutoDownweight || showSettingsProfileCard || showAuditAndWipe || showDebugLogButton
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -543,7 +550,7 @@ fun SettingsAndAccountSheet(
                 }
             }
 
-            if (showFahrenheit || showWindMph || showAutoRead || showLocalNotif || showHelpToggle || showOledToggle) {
+            if (showFahrenheit || showWindMph || showAutoRead || showLocalNotif || showHelpToggle || showOledToggle || showAutoDownweight) {
                 HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
             }
 
@@ -602,8 +609,36 @@ fun SettingsAndAccountSheet(
                 )
             }
 
-            if (showAuditAndWipe || showLayoutButton || showDebugLogButton) {
+            if (showAutoDownweight) {
+                SettingsToggleRow(
+                    title = "Auto-Downweight Outlier Stations",
+                    subtitle = if (outlierStationCount > 0) {
+                        "$outlierStationCount outlier(s) currently downweighted"
+                    } else {
+                        "Reduces influence of sun-baked or faulty sensor readings"
+                    },
+                    checked = autoDownweightOutliers,
+                    onCheckedChange = onToggleAutoDownweightOutliers,
+                    testTag = "pref_auto_downweight_switch"
+                )
+            }
+
+            if (showSettingsProfileCard || showAuditAndWipe || showLayoutButton || showDebugLogButton) {
                 HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            }
+
+            if (showSettingsProfileCard) {
+                SettingsNavCard(
+                    icon = Icons.Filled.ImportExport,
+                    tint = Color(0xFF34D399),
+                    borderColor = Color(0xFF34D399).copy(alpha = 0.36f),
+                    title = "Export / Import Settings",
+                    subtitle = "Portable JSON • Strips keys, passphrases & locations",
+                    subtitleColor = Color(0xFF34D399),
+                    contentDesc = "Export or import non-PII settings profile",
+                    testTag = "settings_export_import_button",
+                    onClick = { onDismiss(); onOpenSettingsProfile() }
+                )
             }
 
             if (showAuditAndWipe) {

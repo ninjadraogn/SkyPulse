@@ -13,6 +13,7 @@ import com.example.data.ai.VoiceAudioEngine
 import com.example.data.ai.VoiceCommandAction
 import com.example.data.alerts.AlertHistoryEngine
 import com.example.data.alerts.AlertHistoryEntry
+import com.example.data.alerts.AlertLifecycleHelper
 import com.example.data.alerts.AlertScheduleConfig
 import com.example.data.alerts.AlertScheduleEvaluator
 import com.example.data.alerts.BackgroundPowerMode
@@ -50,6 +51,7 @@ import com.example.data.mesh.TransportHealthCheck
 import com.example.data.weather.CommunityNetworkCredentials
 import com.example.data.weather.CommunityNetworkId
 import com.example.data.weather.CommunityNetworkKeyValidator
+import com.example.data.weather.CommunityNetworkHelper
 import com.example.data.weather.CommunityNetworkTestState
 import com.example.data.weather.CommunityStationNetworkEngine
 import com.example.data.weather.ConsensusCalculator
@@ -228,6 +230,15 @@ class SkyPulseViewModel(
 
     private val _oledTrueBlack = MutableStateFlow(localTuningStore.isOledTrueBlackEnabled())
     val oledTrueBlack: StateFlow<Boolean> = _oledTrueBlack.asStateFlow()
+
+    private val _autoDownweightOutliers = MutableStateFlow(localTuningStore.isAutoDownweightOutliersEnabled())
+    val autoDownweightOutliers: StateFlow<Boolean> = _autoDownweightOutliers.asStateFlow()
+
+    private val _stormPrepCheckedIds = MutableStateFlow(localTuningStore.loadStormPrepCheckedIds())
+    val stormPrepCheckedIds: StateFlow<Set<String>> = _stormPrepCheckedIds.asStateFlow()
+
+    private val alertLifecycleHelper = AlertLifecycleHelper(localTuningStore, severeAlertNotifier)
+    private val communityNetworkHelper = CommunityNetworkHelper(localTuningStore, secureCommunityStore)
 
     private val _radarAlertAudioConfig = MutableStateFlow(localTuningStore.loadRadarAlertAudioConfig())
     val radarAlertAudioConfig: StateFlow<RadarStormAlertAudioConfig> = _radarAlertAudioConfig.asStateFlow()
@@ -812,6 +823,8 @@ class SkyPulseViewModel(
         _smartAlertRules.value = SmartAlertRules()
         _acknowledgedAlerts.value = emptyMap()
         _alertHistory.value = emptyList()
+        _autoDownweightOutliers.value = true
+        _stormPrepCheckedIds.value = emptySet()
         _localNotificationsEnabled.value = true
         _alertScheduleConfig.value = AlertScheduleConfig()
         _showHelpIcons.value = true
@@ -1005,7 +1018,8 @@ class SkyPulseViewModel(
         val baseConsensus = ConsensusCalculator.recompute(
             baseConsensus = raw.consensus,
             stations = combinedStations,
-            weights = weights
+            weights = weights,
+            autoDownweightOutliers = _autoDownweightOutliers.value
         )
         val prefix = source.stationPrefix
             ?: return raw.copy(
@@ -1126,10 +1140,11 @@ class SkyPulseViewModel(
     }
 
     fun toggleCommunityNetwork(network: CommunityNetworkId, enabled: Boolean) {
-        val current = _enabledCommunityNetworks.value.toMutableSet()
-        if (enabled) current.add(network) else current.remove(network)
-        _enabledCommunityNetworks.value = current
-        localTuningStore.saveEnabledCommunityNetworks(current)
+        _enabledCommunityNetworks.value = communityNetworkHelper.toggleNetwork(
+            currentEnabled = _enabledCommunityNetworks.value,
+            network = network,
+            enabled = enabled
+        )
         refreshWeather(forceRefresh = true)
     }
 
@@ -1183,11 +1198,12 @@ class SkyPulseViewModel(
     }
 
     fun removeCommunityNetworkCredentials(network: CommunityNetworkId) {
-        secureCommunityStore?.clearNetwork(network)
-        _configuredCommunityNetworks.value = secureCommunityStore?.configuredNetworkIds().orEmpty()
-        val updatedEnabled = _enabledCommunityNetworks.value - network
+        val (updatedEnabled, updatedConfigured) = communityNetworkHelper.removeCredentials(
+            currentEnabled = _enabledCommunityNetworks.value,
+            network = network
+        )
+        _configuredCommunityNetworks.value = updatedConfigured
         _enabledCommunityNetworks.value = updatedEnabled
-        localTuningStore.saveEnabledCommunityNetworks(updatedEnabled)
         _communityNetworkTestStates.value = _communityNetworkTestStates.value - network
         _bannerMessage.value = "${network.shortLabel} removed and encrypted key wiped"
         refreshWeather(forceRefresh = true)
@@ -1214,13 +1230,11 @@ class SkyPulseViewModel(
     }
 
     private fun syncAlertHistory(currentAlerts: List<com.example.data.weather.SevereAlert>) {
-        val merged = AlertHistoryEngine.merge(
+        _alertHistory.value = alertLifecycleHelper.mergeAndPersistHistory(
             existing = _alertHistory.value,
             currentAlerts = currentAlerts,
             acknowledgedAlerts = _acknowledgedAlerts.value
         )
-        _alertHistory.value = merged
-        localTuningStore.saveAlertHistory(merged)
     }
 
     fun clearAlertHistory() {
@@ -1302,31 +1316,20 @@ class SkyPulseViewModel(
     }
 
     fun acknowledgeAlert(alert: com.example.data.weather.SevereAlert) {
-        val next = _acknowledgedAlerts.value.toMutableMap()
-        next[alert.id] = com.example.data.weather.AlertAcknowledgementHelper.fingerprintFor(alert)
-        _acknowledgedAlerts.value = next
-        localTuningStore.saveAcknowledgedAlerts(next)
+        _acknowledgedAlerts.value = alertLifecycleHelper.acknowledgeOne(_acknowledgedAlerts.value, alert)
         rawWeatherBundle?.let { syncAlertHistory(it.alerts) }
         _bannerMessage.value = "Acknowledged ${alert.event} — will reappear if updated"
     }
 
     fun acknowledgeAlerts(alerts: List<com.example.data.weather.SevereAlert>) {
         if (alerts.isEmpty()) return
-        val next = _acknowledgedAlerts.value.toMutableMap()
-        alerts.forEach { alert ->
-            next[alert.id] = com.example.data.weather.AlertAcknowledgementHelper.fingerprintFor(alert)
-        }
-        _acknowledgedAlerts.value = next
-        localTuningStore.saveAcknowledgedAlerts(next)
+        _acknowledgedAlerts.value = alertLifecycleHelper.acknowledgeAll(_acknowledgedAlerts.value, alerts)
         rawWeatherBundle?.let { syncAlertHistory(it.alerts) }
         _bannerMessage.value = "Acknowledged ${alerts.size} warning(s) — will reappear if updated"
     }
 
     fun unacknowledgeAlert(alert: com.example.data.weather.SevereAlert) {
-        val next = _acknowledgedAlerts.value.toMutableMap()
-        next.remove(alert.id)
-        _acknowledgedAlerts.value = next
-        localTuningStore.saveAcknowledgedAlerts(next)
+        _acknowledgedAlerts.value = alertLifecycleHelper.unacknowledgeOne(_acknowledgedAlerts.value, alert)
         rawWeatherBundle?.let { syncAlertHistory(it.alerts) }
     }
 
@@ -1340,6 +1343,64 @@ class SkyPulseViewModel(
         localTuningStore.setOledTrueBlackEnabled(enabled)
     }
 
+    fun setAutoDownweightOutliers(enabled: Boolean) {
+        _autoDownweightOutliers.value = enabled
+        localTuningStore.setAutoDownweightOutliersEnabled(enabled)
+        recomputeCurrentWeatherWithPws()
+    }
+
+    fun toggleStormPrepItem(itemId: String) {
+        val next = _stormPrepCheckedIds.value.toMutableSet()
+        if (!next.add(itemId)) next.remove(itemId)
+        _stormPrepCheckedIds.value = next
+        localTuningStore.saveStormPrepCheckedIds(next)
+    }
+
+    fun resetStormPrepChecklist() {
+        _stormPrepCheckedIds.value = emptySet()
+        localTuningStore.saveStormPrepCheckedIds(emptySet())
+    }
+
+    fun buildPortableSettingsProfile(): com.example.data.security.PortableSettingsProfile {
+        val layout = _forecastLayoutConfig.value.normalized()
+        return com.example.data.security.PortableSettingsProfile(
+            forecastSource = _forecastSource.value,
+            summaryTone = _summaryTone.value,
+            stationWeights = _stationWeights.value,
+            autoDownweightOutliers = _autoDownweightOutliers.value,
+            alertScheduleConfig = _alertScheduleConfig.value,
+            showHelpIcons = _showHelpIcons.value,
+            oledTrueBlack = _oledTrueBlack.value,
+            layoutOrder = layout.order,
+            hiddenCards = layout.hidden,
+            smartCardsMasterEnabled = _smartCardVisibilityConfig.value.masterEnabled
+        )
+    }
+
+    fun applyImportedSettingsProfile(
+        profile: com.example.data.security.PortableSettingsProfile,
+        strippedKeys: List<String> = emptyList()
+    ) {
+        selectForecastSource(profile.forecastSource)
+        setSummaryTone(profile.summaryTone)
+        updateStationWeights(profile.stationWeights)
+        setAutoDownweightOutliers(profile.autoDownweightOutliers)
+        updateAlertScheduleConfig(profile.alertScheduleConfig)
+        setShowHelpIcons(profile.showHelpIcons)
+        setOledTrueBlack(profile.oledTrueBlack)
+        updateForecastLayoutConfig(
+            com.example.data.security.SettingsProfileEngine.applyToLayout(_forecastLayoutConfig.value, profile)
+        )
+        updateSmartCardVisibilityConfig(
+            com.example.data.security.SettingsProfileEngine.applyToSmartCards(_smartCardVisibilityConfig.value, profile)
+        )
+        _bannerMessage.value = if (strippedKeys.isNotEmpty()) {
+            "Profile imported (${strippedKeys.size} sensitive field(s) ignored)"
+        } else {
+            "Non-PII settings profile restored"
+        }
+    }
+
     fun updateAlertScheduleConfig(config: AlertScheduleConfig) {
         val clean = config.sanitized
         _alertScheduleConfig.value = clean
@@ -1348,39 +1409,10 @@ class SkyPulseViewModel(
 
     fun sendTestMorningBriefing() {
         val prefs = preferencesState.value
-        val raw = rawWeatherBundle
-        val (title, body, locName) = if (raw != null) {
-            val msg = AlertScheduleEvaluator.buildMorningBriefingMessage(
-                bundle = raw,
-                useFahrenheit = prefs.useFahrenheit,
-                useMph = prefs.useMph
-            )
-            Triple(msg.first, msg.second, raw.location.name)
-        } else {
-            val snap = localTuningStore.loadWidgetSnapshot()
-            if (snap != null) {
-                val msg = AlertScheduleEvaluator.buildSummaryFromSnapshot(
-                    locationName = snap.locationName,
-                    tempDisplay = snap.tempDisplay,
-                    conditionTitle = snap.conditionTitle,
-                    highLowDisplay = snap.highLowDisplay,
-                    rainSummaryLine = snap.rainSummaryLine,
-                    topAlertTitle = snap.topAlertTitle
-                )
-                Triple(msg.first, msg.second, snap.locationName)
-            } else {
-                Triple(
-                    "SkyPulse Morning Briefing",
-                    "Sync a location to preview your personalized daily weather summary.",
-                    "SkyPulse"
-                )
-            }
-        }
-        val posted = severeAlertNotifier.notifyMorningBriefing(
-            title = title,
-            body = body,
-            locationTitle = locName,
-            isTestPreview = true
+        val posted = alertLifecycleHelper.sendTestMorningBriefing(
+            rawBundle = rawWeatherBundle,
+            useFahrenheit = prefs.useFahrenheit,
+            useMph = prefs.useMph
         )
         _bannerMessage.value = if (posted) {
             "Test morning briefing sent"

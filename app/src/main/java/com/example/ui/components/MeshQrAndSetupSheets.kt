@@ -151,7 +151,6 @@ fun MeshOfflineQrShareDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val qrBitmap = remember(packet) {
         MeshQrCodeEncoder.encodeToBitmap(packet, sizePx = 560)
     }
@@ -222,7 +221,10 @@ fun MeshOfflineQrShareDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { clipboard.setText(AnnotatedString(packet)) },
+                        onClick = {
+                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?.setPrimaryClip(android.content.ClipData.newPlainText("SkyPulse Mesh Packet", packet))
+                        },
                         shape = RoundedCornerShape(100.dp),
                         modifier = Modifier
                             .weight(1f)

@@ -62,7 +62,7 @@ fun DebugLogSheet(
     onDismiss: () -> Unit
 ) {
     val entries by AppDebugLogger.entries.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedCategory by remember { mutableStateOf<DebugCategory?>(null) }
@@ -162,7 +162,8 @@ fun DebugLogSheet(
             ) {
                 FilledTonalButton(
                     onClick = {
-                        clipboard.setText(AnnotatedString(AppDebugLogger.exportAsText()))
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText("SkyPulse Debug Log", AppDebugLogger.exportAsText()))
                         copiedBanner = true
                     },
                     shape = RoundedCornerShape(14.dp),

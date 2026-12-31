@@ -1,0 +1,44 @@
+name: SkyPulse CI & Security Scan
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  security-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify backup exclusion rules exist
+        run: |
+          test -f app/src/main/res/xml/backup_rules.xml
+          test -f app/src/main/res/xml/data_extraction_rules.xml
+
+      - name: Automated Secret, PII & Cleartext Scan
+        run: |
+          echo "Scanning source files for secrets, personal emails, and unsafe redirects..."
+          if grep -rnE "AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z]{20,}|BEGIN (RSA|EC|PRIVATE) KEY|setInstanceFollowRedirects\(true\)|followRedirects\(true\)|@gmail\.com|@yahoo\.com|@outlook\.com" app/src/ README.md SECURITY.md WINDOWS_PORT_HANDOFF.txt; then
+            echo "ERROR: Potential secret, personal email, or unsafe redirect detected!"
+            exit 1
+          fi
+          echo "Clean: no secrets, personal emails, or unsafe redirects found."
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Run local Robolectric & unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace

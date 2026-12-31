@@ -34,6 +34,8 @@ private const val KEY_HOME_LOCATION_ID = "default_home_location_id"
 private const val KEY_SAVED_LOCATION_ORDER = "saved_location_order_json"
 private const val KEY_GROUND_TRUTH_REPORTS = "ground_truth_reports_json"
 private const val KEY_ALERT_HISTORY = "severe_alert_history_json"
+private const val KEY_AUTO_DOWNWEIGHT_OUTLIERS = "auto_downweight_outliers"
+private const val KEY_STORM_PREP_CHECKED = "storm_prep_checked_json"
 private const val KEY_FORECAST_SOURCE = "forecast_source_mode"
 private const val KEY_SUMMARY_TONE = "forecast_summary_tone"
 private const val KEY_LAYOUT_ORDER = "forecast_layout_order_json"
@@ -1274,5 +1276,33 @@ class LocalTuningStore(context: Context) {
 
     fun clearAlertHistory() {
         prefs.edit().remove(KEY_ALERT_HISTORY).apply()
+    }
+
+    fun isAutoDownweightOutliersEnabled(): Boolean =
+        prefs.getBoolean(KEY_AUTO_DOWNWEIGHT_OUTLIERS, true)
+
+    fun setAutoDownweightOutliersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DOWNWEIGHT_OUTLIERS, enabled).apply()
+    }
+
+    fun loadStormPrepCheckedIds(): Set<String> {
+        val raw = prefs.getString(KEY_STORM_PREP_CHECKED, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "")
+                    if (v.isNotBlank()) add(v.take(64))
+                }
+            }
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun saveStormPrepCheckedIds(ids: Set<String>) {
+        val arr = JSONArray()
+        ids.take(40).forEach { arr.put(it.take(64)) }
+        prefs.edit().putString(KEY_STORM_PREP_CHECKED, arr.toString()).apply()
     }
 }

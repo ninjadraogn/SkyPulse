@@ -212,7 +212,7 @@ object RadarLoopStormDetector {
         val preferCell = matchingCell != null &&
             (matchingAlert == null || matchingCell.severity.rank >= matchingAlert.severity.rank)
 
-        return if (preferCell && matchingCell != null) {
+        return if (preferCell) {
             val etaPart = when {
                 matchingCell.arrival.isOverhead -> "Storm core overhead now"
                 matchingCell.arrival.etaMinutes != null -> "Estimated arrival in ~${matchingCell.arrival.etaMinutes} min"

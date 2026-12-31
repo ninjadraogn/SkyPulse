@@ -14,7 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ForwardToInbox
+import androidx.compose.material.icons.automirrored.filled.ForwardToInbox
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.Refresh
@@ -157,7 +157,7 @@ fun MeshHealthAndRelayCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ForwardToInbox,
+                    imageVector = Icons.AutoMirrored.Filled.ForwardToInbox,
                     contentDescription = null,
                     tint = PixelWarmPeach,
                     modifier = Modifier.size(18.dp)
@@ -193,7 +193,7 @@ fun MeshHealthAndRelayCard(
                         modifier = Modifier.size(16.dp)
                     )
                 } else {
-                    Icon(Icons.Filled.ForwardToInbox, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.ForwardToInbox, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(

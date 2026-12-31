@@ -1091,6 +1091,12 @@ enum class ForecastCardId(
         span = 2,
         detailToggleLabel = "Show hourly comfort breakdown"
     ),
+    WHAT_TO_WEAR(
+        label = "What to Wear",
+        subtitle = "Clothing layers and gear tips tailored to live weather",
+        span = 2,
+        detailToggleLabel = "Show detailed gear notes"
+    ),
     TREND_CHART(
         label = "24-Hour Trends",
         subtitle = "Interactive chart for temp, rain chance, wind & UV",
@@ -1296,6 +1302,7 @@ data class ForecastLayoutConfig(
             ForecastCardId.MINUTECAST,
             ForecastCardId.HOURLY,
             ForecastCardId.OUTDOOR_PLANNER,
+            ForecastCardId.WHAT_TO_WEAR,
             ForecastCardId.TREND_CHART,
             ForecastCardId.TEN_DAY,
             ForecastCardId.PRECIP_TILE,

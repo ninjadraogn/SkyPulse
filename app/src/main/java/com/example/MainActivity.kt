@@ -121,6 +121,8 @@ import com.example.data.weather.OfflineWeatherCache
 import com.example.data.weather.PersonalWeatherStationClient
 import com.example.data.weather.SecureCommunityCredentialStore
 import com.example.data.weather.SecurePwsCredentialStore
+import com.example.data.weather.StationQualityEvaluator
+import com.example.data.weather.StationQualityLevel
 import com.example.data.weather.WeatherApiClient
 import com.example.ui.FirestoreListState
 import com.example.ui.SkyPulseTab
@@ -138,6 +140,7 @@ import com.example.ui.components.LocationManagerSheet
 import com.example.ui.components.MultiCityComparisonSheet
 import com.example.ui.components.PrivacyOnboardingSheet
 import com.example.ui.components.SettingsAndAccountSheet
+import com.example.ui.components.SettingsProfileSheet
 import com.example.ui.components.WidgetGallerySheet
 import com.example.ui.forecast.AtmosphericWeatherBackdrop
 import com.example.ui.forecast.BentoMetricDetailType
@@ -356,6 +359,8 @@ private fun SkyPulseMainApp(
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
     val alertScheduleConfig by viewModel.alertScheduleConfig.collectAsStateWithLifecycle()
     val alertHistory by viewModel.alertHistory.collectAsStateWithLifecycle()
+    val autoDownweightOutliers by viewModel.autoDownweightOutliers.collectAsStateWithLifecycle()
+    val stormPrepCheckedIds by viewModel.stormPrepCheckedIds.collectAsStateWithLifecycle()
     val debugLogs by AppDebugLogger.entries.collectAsStateWithLifecycle()
     val debugErrorCount = remember(debugLogs) { debugLogs.count { it.level == DebugLevel.ERROR } }
 
@@ -378,6 +383,7 @@ private fun SkyPulseMainApp(
     var showDebugLogSheet by remember { mutableStateOf(false) }
     var showLayoutCustomizerSheet by remember { mutableStateOf(false) }
     var showSmartCardsSheet by remember { mutableStateOf(false) }
+    var showSettingsProfileSheet by remember { mutableStateOf(false) }
     var activeMetricDetail by remember { mutableStateOf<BentoMetricDetailType?>(null) }
     var lastRenderedMetricDetail by remember { mutableStateOf<BentoMetricDetailType?>(null) }
     if (activeMetricDetail != null) {
@@ -519,6 +525,13 @@ private fun SkyPulseMainApp(
     }
 
     val weatherBundle = (weatherState as? WeatherUiState.Success)?.bundle
+    val outlierStationCount = remember(weatherBundle) {
+        weatherBundle?.stations?.let { stations ->
+            StationQualityEvaluator.evaluateAll(stations).values.count {
+                it.qualityLevel == StationQualityLevel.OUTLIER
+            }
+        } ?: 0
+    }
     val activeAlertCount = weatherBundle?.alerts.orEmpty().count {
         !com.example.data.weather.AlertAcknowledgementHelper.isAcknowledged(it, acknowledgedAlerts)
     }
@@ -842,6 +855,9 @@ private fun SkyPulseMainApp(
                                     acknowledgedAlerts = acknowledgedAlerts,
                                     alertHistory = alertHistory,
                                     onClearAlertHistory = viewModel::clearAlertHistory,
+                                    stormPrepCheckedIds = stormPrepCheckedIds,
+                                    onToggleStormPrepItem = viewModel::toggleStormPrepItem,
+                                    onResetStormPrepChecklist = viewModel::resetStormPrepChecklist,
                                     voiceStatus = voiceStatus,
                                     liveSearchReport = liveSearchReport,
                                     showLiveStormSearch = aiConfig.isLiveStormSearchActive,
@@ -1030,6 +1046,10 @@ private fun SkyPulseMainApp(
             onOpenSmartCardsSettings = { showSmartCardsSheet = true },
             alertScheduleConfig = alertScheduleConfig,
             onOpenBriefingSettings = { showBriefingQuietSheet = true },
+            autoDownweightOutliers = autoDownweightOutliers,
+            onToggleAutoDownweightOutliers = viewModel::setAutoDownweightOutliers,
+            outlierStationCount = outlierStationCount,
+            onOpenSettingsProfile = { showSettingsProfileSheet = true },
             onOpenDebugLog = { showDebugLogSheet = true },
             onSignInWithGoogle = {
                 onGoogleSignInClicked(
@@ -1220,6 +1240,14 @@ private fun SkyPulseMainApp(
                 backgroundHealthSnapshot = BackgroundHealthInspector.inspect(context)
             },
             onDismiss = { showBackgroundUsageSheet = false }
+        )
+    }
+
+    if (showSettingsProfileSheet) {
+        SettingsProfileSheet(
+            currentProfile = viewModel.buildPortableSettingsProfile(),
+            onApplyImportedProfile = viewModel::applyImportedSettingsProfile,
+            onDismiss = { showSettingsProfileSheet = false }
         )
     }
 

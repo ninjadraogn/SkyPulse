@@ -488,6 +488,7 @@ private fun ForecastContent(
             ForecastCardId.SKY_LABS -> "Estimated from cloud cover, visibility & sun angle."
             ForecastCardId.STATION_CONSENSUS -> "Adjust weights to bias consensus toward trusted stations."
             ForecastCardId.OUTDOOR_PLANNER -> "Scored from rain risk, wind, UV & comfortable temperatures."
+            ForecastCardId.WHAT_TO_WEAR -> "Layers and gear suggestions based on live feel, rain & UV."
             ForecastCardId.TREND_CHART -> "Tap or slide across the chart to inspect any hour."
             ForecastCardId.GROUND_TRUTH -> if (encryptedMeshEnabled) "Encrypted mesh sharing is enabled for your zone." else "Stored privately on this device unless sharing is enabled."
             else -> null
@@ -602,6 +603,14 @@ private fun ForecastContent(
                 )
 
                 ForecastCardId.OUTDOOR_PLANNER -> OutdoorPlannerCard(
+                    bundle = bundle,
+                    useFahrenheit = useFahrenheit,
+                    useMph = useMph,
+                    showDetails = cardOptions.showDetails,
+                    compact = cardOptions.compact
+                )
+
+                ForecastCardId.WHAT_TO_WEAR -> WhatToWearCard(
                     bundle = bundle,
                     useFahrenheit = useFahrenheit,
                     useMph = useMph,

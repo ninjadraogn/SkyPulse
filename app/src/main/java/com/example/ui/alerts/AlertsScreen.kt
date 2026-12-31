@@ -112,6 +112,9 @@ fun AlertsScreen(
     acknowledgedAlerts: Map<String, String> = emptyMap(),
     alertHistory: List<com.example.data.alerts.AlertHistoryEntry> = emptyList(),
     onClearAlertHistory: () -> Unit = {},
+    stormPrepCheckedIds: Set<String> = emptySet(),
+    onToggleStormPrepItem: (String) -> Unit = {},
+    onResetStormPrepChecklist: () -> Unit = {},
     voiceStatus: VoiceStatusUi,
     liveSearchReport: LiveSearchAlertReport,
     showLiveStormSearch: Boolean = false,
@@ -637,6 +640,15 @@ fun AlertsScreen(
                     }
                 }
             }
+        }
+
+        item(key = "storm_prep_checklist_card") {
+            StormPrepChecklistCard(
+                alerts = allAlerts,
+                checkedIds = stormPrepCheckedIds,
+                onToggleItem = onToggleStormPrepItem,
+                onResetChecklist = onResetStormPrepChecklist
+            )
         }
 
         item(key = "alert_history_entry_card") {
