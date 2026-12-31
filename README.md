@@ -15,14 +15,17 @@ SkyPulse is a privacy-first weather application for **Android, Linux, and Window
 
 ## Privacy & Security
 
-- Zero personal information hardcoded or logged.
-- HTTPS-only networking with redirects disabled and `usesCleartextTraffic="false"`.
+SkyPulse is developed in a **public repository** with a strict zero-personal-information policy:
+
+- Zero personal information (names, emails, home addresses/towns, exact GPS coordinates, local paths, or personal captures) hardcoded, committed, or logged.
+- HTTPS-only networking with redirects disabled (except validated GitHub release download hops) and `usesCleartextTraffic="false"`.
 - Optional user API keys and mesh passphrases are encrypted locally:
   - **Android**: Android Keystore (`AES-256-GCM`)
   - **Windows Desktop**: Windows DPAPI (`CryptProtectData`, CurrentUser scope)
   - **Linux Desktop**: Freedesktop Secret Service keyring (`secret-tool`) + `AES-256-GCM` with `0600`/`0700` owner-only POSIX permissions under `$XDG_CONFIG_HOME/skypulse` (`~/.config/skypulse`)
 - All app SharedPreferences files are excluded from Android cloud backup and device transfer (`backup_rules.xml` and `data_extraction_rules.xml`).
 - One-tap **Wipe All Local Data** in Settings deletes cached forecasts, alert history, preferences, debug logs, and stored credentials.
+- Contributors and AI agents working on this repository must follow [`AGENTS.md`](AGENTS.md), [`SECURITY.md`](SECURITY.md), and [`ANTIGRAVITY_SECURITY_AND_PRACTICES.md`](ANTIGRAVITY_SECURITY_AND_PRACTICES.md) — zero PII, strict security hardening, full cross-module integration testing, and synchronized version bumps.
 
 ## Building & Testing
 

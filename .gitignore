@@ -24,6 +24,8 @@
 .cxx
 local.properties
 .env
+google-services.json
+public/assets/aistudio/
 debug.keystore
 .android-preview/
 *-debug.log

@@ -20,6 +20,7 @@ If you discover a security issue in this project, please open a private security
 ## Verification Checklist
 
 Before pushing changes to a public repository:
-1. Confirm `.env`, `local.properties`, and signing keystores (`*.jks`, `*.keystore`, `*.p12`, `*.pem`) remain untracked in `.gitignore`.
-2. Scan `app/src/` for hardcoded keys, emails, or `http://` URLs.
-3. Run `./gradlew :app:testDebugUnitTest` and `./gradlew :desktop:test` including `PrivacyAndStorageHardeningTest`, `WindowsDesktopPlatformAndSecurityTest`, and `MeshSecurityAndCryptoTest`.
+1. Confirm `.env`, `local.properties`, `google-services.json`, `public/assets/aistudio/`, and signing keystores (`*.jks`, `*.keystore`, `*.p12`, `*.pem`) remain untracked in `.gitignore`.
+2. Scan `app/src/`, `desktop/src/main/`, docs, and tracked assets for hardcoded keys, personal emails, local user paths (`C:\Users\`, `/Users/`), personal screenshots, unsafe redirects, or `http://` URLs.
+3. Run `./gradlew :app:testDebugUnitTest` and `./gradlew :desktop:test` including `PrivacyAndStorageHardeningTest`, `WindowsDesktopPlatformAndSecurityTest`, and `MeshSecurityAndCryptoTest` to verify all modules compile and work together cleanly.
+4. Confirm version numbers are bumped and synchronized per `AGENTS.md`.

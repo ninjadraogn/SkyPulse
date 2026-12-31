@@ -35,6 +35,17 @@ jobs:
         if: runner.os == 'Linux'
         run: chmod +x ./gradlew
 
+      - name: Verify Desktop Version Sync
+        shell: bash
+        run: |
+          GRADLE_VER=$(grep -E 'packageVersion\s*=\s*"[^"]+"' desktop/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' | head -n 1)
+          UPDATER_VER=$(grep -E 'SKYPULSE_DESKTOP_VERSION\s*=\s*"[^"]+"' desktop/src/main/kotlin/com/example/desktop/platform/GitHubUpdateChecker.kt | sed -E 's/.*"([^"]+)".*/\1/' | head -n 1)
+          echo "Gradle packageVersion: $GRADLE_VER | GitHubUpdateChecker: $UPDATER_VER"
+          if [ -z "$GRADLE_VER" ] || [ "$GRADLE_VER" != "$UPDATER_VER" ]; then
+            echo "ERROR: Desktop version mismatch between desktop/build.gradle.kts and GitHubUpdateChecker.kt!"
+            exit 1
+          fi
+
       - name: Run Desktop Unit & Security Tests
         run: ./gradlew :desktop:test --no-daemon --stacktrace
 

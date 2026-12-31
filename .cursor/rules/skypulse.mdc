@@ -1,0 +1,13 @@
+---
+description: Core privacy, security, integration verification, and versioning rules for SkyPulse
+alwaysApply: true
+---
+
+# SkyPulse Cursor Rules
+
+Follow `AGENTS.md`, `ANTIGRAVITY_SECURITY_AND_PRACTICES.md`, `README.md`, and `SECURITY.md` on every task:
+
+1. **Public Repo — Zero Personal Info**: Never include personal names, emails, towns/addresses, exact GPS coordinates, local user paths, API keys, tokens, `google-services.json`, `.env`, keystores, or personal screenshots/recordings.
+2. **Strict Security**: Keep all networking HTTPS-only with redirects disabled (except allowlisted GitHub release hops), encrypt local secrets with OS-backed stores (Android Keystore / Windows DPAPI / Linux Secret Service + `0600` AES-256-GCM), exclude Android SharedPreferences from backups, sanitize OS commands and debug logs, and wire any new local store into **Wipe All Local Data**.
+3. **Verify Full Integration**: Check `:app` (Android) and `:desktop` (Windows/Linux) together for wiring and schema consistency, run `:desktop:test` and `:app:testDebugUnitTest`, and run a PII/secret/cleartext scan before finishing.
+4. **Mandatory Version Bump**: Bump versions on app updates and keep `desktop/build.gradle.kts` (`packageVersion`) and `GitHubUpdateChecker.kt` (`SKYPULSE_DESKTOP_VERSION`) in sync (and bump `versionCode`/`versionName` in `app/build.gradle.kts` for Android updates).
