@@ -1,0 +1,256 @@
+================================================================================
+SKYPULSE WEATHER — WINDOWS PORT HANDOFF GUIDE
+================================================================================
+
+PURPOSE
+-------
+This repository contains SkyPulse Weather, a privacy-first Android application
+built with Kotlin, Jetpack Compose, and Material Design 3. Because the source
+environment only builds Android targets, this handoff file gives Anti-Gravity
+(or another desktop engineering agent) everything needed to port SkyPulse into
+a native Windows desktop app while preserving all features and security rules.
+
+
+================================================================================
+1. RECOMMENDED WINDOWS ARCHITECTURE
+================================================================================
+
+OPTION A — Compose Multiplatform for Desktop (RECOMMENDED — highest reuse)
+- Language/UI: Kotlin + Jetpack Compose Desktop (JVM, MSI/EXE via jpackage).
+- Why: Most weather engines, consensus math, quality grading, smart card rules,
+  outdoor planner logic, alert schedule/history logic, and mesh crypto can be
+  reused almost verbatim in a shared `commonMain` or JVM module.
+- Windows Replacements Needed:
+  * Storage / Preferences -> `%APPDATA%\SkyPulse\` JSON files (encrypted secrets
+    via Windows DPAPI / Credential Manager instead of AndroidKeyStore).
+  * HTTP Client -> OkHttp or Ktor CIO/Java client with HTTPS-only & redirect
+    blocking preserved.
+  * Notifications -> Windows Toast Notifications (PowerShell/WinRT bridge or
+    tray balloon fallback) + system tray icon for quiet monitoring.
+  * Location -> Windows Geolocation API or manual city search (default fallback
+    until user chooses a city or grants OS location permission).
+  * Audio/TTS -> Windows SpeechSynthesizer / System.Speech or optional mute.
+  * Home Screen Widgets -> Floating desktop mini-widget window / tray popup
+    showing live consensus temp, station count, and active severe alerts.
+  * Maps/Tiles -> Same HTTPS tile loader rendered onto Compose Desktop Canvas.
+
+OPTION B — Native Windows (C# / WinUI 3 or Tauri 2 + TypeScript)
+- Port the pure logic files listed in Section 2 directly into C# or TypeScript
+  classes; preserve the exact data schemas and unit tests as behavior specs.
+
+
+================================================================================
+2. CODEBASE MAP (ANDROID SOURCE -> WINDOWS PORTING STATUS)
+================================================================================
+
+A. PURE / HIGHLY REUSABLE LOGIC (Minimal or zero Android dependencies)
+   Path prefix: app/src/main/java/com/example/
+
+   Weather & Telemetry Engines:
+   - data/weather/WeatherModels.kt
+     Core data models (WeatherBundle, StationReading, ConsensusMetrics,
+     HourlyForecastItem, DailyForecastItem, SevereAlert, ForecastCardId,
+     ForecastLayoutConfig, WidgetWeatherSnapshot, AlertAcknowledgementHelper,
+     StationWeightConfig, ConsensusCalculator, WeatherFormatters).
+   - data/weather/StationQualityEvaluator.kt
+     Robust median outlier detection, TRUSTED/GOOD/OUTLIER/LIMITED badges,
+     and automatic weight downweighting (0.25x strong outlier, 0.35x community
+     sun-shield bias, 0.80x limited sensor telemetry).
+   - data/weather/OutdoorWindowPlannerEngine.kt
+     Scores hourly comfort (rain, wind, temperature band 15-24C, UV), picks
+     the best contiguous 2-hour daylight window, and rates AM/PM commutes.
+   - data/weather/SmartCardVisibilityRules.kt
+     Dynamic auto-hide/show rules for weather-sensitive cards (rain, wind, UV,
+     AQI, visibility, pollen, cloud gusts) with user thresholds & master pause.
+   - data/weather/CommunityNetworkModels.kt
+     Network IDs, setup instructions, key validators, and credential models.
+     (Note: SecureCommunityCredentialStore at bottom uses AndroidKeyStore —
+     replace with Windows DPAPI / Credential Manager on Windows.)
+   - data/weather/CommunityNetworkParsers.kt
+     Parsers for Synoptic/CWOP, Netatmo, Xweather/PWSweather, and PurpleAir.
+   - data/weather/CommunityStationNetworkEngine.kt
+     Keyless Sensor.Community & NOAA AviationWeather METAR fetching/parsing.
+   - data/weather/PersonalWeatherStationEngine.kt
+     Personal station telemetry normalization (Tempest, Ambient, Ecowitt,
+     AcuRite, VEVOR, custom HTTPS JSON).
+   - data/weather/FallbackWeatherProviders.kt
+   - data/weather/HistoricalRadarEngine.kt
+   - data/weather/RadarColorPaletteEngine.kt
+   - data/weather/RadarInspectorEngine.kt
+   - data/weather/RadarStationLayerEngine.kt
+   - data/weather/StormCellTrackerEngine.kt
+
+   Alerts & Scheduling:
+   - data/alerts/AlertScheduleEngine.kt
+     AlertScheduleConfig + AlertScheduleEvaluator (morning briefing once per
+     calendar day within a 3-hour grace window, quiet hours including overnight
+     wrap-around, optional EXTREME warning bypass).
+   - data/alerts/AlertHistoryEngine.kt
+     Deduplicated bounded alert history (max 50), filtering (All, Active,
+     Expired, Ack'd), and zero-PII plain-text shareable report generation.
+   - data/alerts/RealTimeSevereAlertEngine.kt
+   - data/alerts/StormAudioAlertEngine.kt
+   - data/alerts/BackgroundUsageEngine.kt
+
+   Encrypted Mesh & Privacy:
+   - data/mesh/EncryptedWeatherMeshCrypto.kt
+     End-to-end authenticated encryption (AES-GCM + PBKDF2 derived keys) for
+     optional weather check-ins.
+   - data/mesh/MeshConsensusEngine.kt
+   - data/mesh/MeshQrCodeEncoder.kt
+   - data/mesh/MeshSharingConfig.kt
+   - data/security/PublicRepoPrivacyChecker.kt
+
+   AI Config (optional, OFF by default):
+   - data/ai/AiConfigModels.kt
+   - data/ai/CustomOpenAiClient.kt
+
+B. ANDROID-SPECIFIC ADAPTERS (MUST REPLACE WITH WINDOWS EQUIVALENTS)
+   - MainActivity.kt (Activity, permissions, Credential Manager, edge-to-edge)
+   - data/weather/LocationProvider.kt (FusedLocation -> WinRT Geolocation/Manual)
+   - data/weather/LocalTuningStore.kt (SharedPreferences -> local JSON store)
+   - data/weather/OfflineWeatherCache.kt (SharedPreferences -> local JSON cache)
+   - data/weather/SecurePwsCredentialStore.kt (AndroidKeyStore -> Windows DPAPI)
+   - data/ai/SecureAiKeyStore.kt (AndroidKeyStore -> Windows DPAPI)
+   - data/mesh/SecureMeshPassphraseStore.kt (AndroidKeyStore -> Windows DPAPI)
+   - data/mesh/EncryptedPeerRelayCache.kt (SharedPreferences -> local JSON file)
+   - data/mesh/MeshConnectivityMonitor.kt (NetworkCallback -> OS net monitor)
+   - data/alerts/SevereAlertNotifier.kt (NotificationCompat -> Windows Toast)
+   - data/alerts/SevereWeatherMonitorJobService.kt (JobScheduler -> Timer/Task)
+   - data/ai/VoiceAudioEngine.kt (Android Speech/TTS -> Windows Speech/Mute)
+   - data/ai/AppCheckHelper.kt (Android Firebase App Check)
+   - data/firebase/* (Optional Google Cloud sync; keep OFF/optional on desktop)
+   - widget/SkyPulseWeatherWidget.kt & widget/SkyPulseWidgetSuite.kt
+     (Android AppWidgets -> Windows tray popup / optional floating mini-window)
+
+C. UI SCREENS TO ADAPT FOR DESKTOP LAYOUT (Side Navigation Rail + Wide Grid)
+   - ui/SkyPulseViewModel.kt (central state orchestrator — good candidate to
+     keep split into Weather, Alerts, Mesh, and Settings controllers on Windows)
+   - ui/forecast/* (ForecastScreen, OutdoorPlannerCard, InteractiveTrendChartCard,
+     PixelWeatherCards, PixelWeatherBentoGrid, CardCustomizerSheet,
+     CommunityStationNetworksSheet, PersonalWeatherStationUi, etc.)
+   - ui/radar/* (RadarScreen, RadarStationInspectorSheet, RadarOverlaysAndCards,
+     RadarPlaybackControlBar, RadarProToolsAndInspector, StormAlertAudioSheet,
+     RadarPaletteSheet, MultiStationRadarSheet, etc.)
+   - ui/alerts/* (AlertsScreen, AlertHistorySheet)
+   - ui/components/* (SettingsAndAccountSheet, BriefingAndQuietHoursSheet,
+     MultiCityComparisonSheet, SmartCardsSettingsSheet, DebugLogSheet,
+     EncryptedSharingSecuritySheet, MeshQrAndSetupSheets, etc.)
+   - ui/voice/VoiceCopilotScreen.kt (optional, hidden unless AI enabled)
+   - ui/theme/* (Color.kt, Theme.kt, Type.kt — dark-first warm peach/sand M3)
+
+
+================================================================================
+3. IMPLEMENTED FEATURE CHECKLIST FOR WINDOWS PARITY
+================================================================================
+
+1. Customizable Forecast Dashboard
+   - Modular cards with drag-and-drop reordering, hide/show, compact mode,
+     item limits, and per-card option customization.
+   - Moon & Astronomy built into Sunrise & Sunset (and toggleable standalone).
+   - Smart Contextual Cards that auto-hide dry/calm/low-UV/clean-air/fog/pollen
+     cards with user-configurable thresholds and master pause switch.
+   - Outdoor & Commute Planner card (best 2-hour window, AM/PM commute ratings,
+     expandable hourly comfort breakdown).
+   - Interactive 24-Hour Trends chart (Temp, Rain %, Wind, UV with hover/click
+     and drag inspection readout).
+
+2. Multi-Station Consensus & Community Networks
+   - Blends ECMWF, NOAA GFS, ICON, METAR, keyless public networks
+     (Sensor.Community, NOAA AviationWeather), optional personal stations, and
+     optional API-key networks (Synoptic/CWOP, Netatmo, Xweather/PWSweather,
+     PurpleAir) with in-app setup guides.
+   - One-tap "Networks" button on the Multi-Station Consensus card.
+   - Automatic outlier downweighting & quality badges via StationQualityEvaluator.
+
+3. Interactive Radar & Station Inspector
+   - Smooth animated radar tiles, storm-cell tracking, colorblind-friendly
+     palettes, and optional storm alert audio cues.
+   - Color-coded station pins: Personal (#34D399), Community PWS (#5EEAD4),
+     METAR/Model (peach/tertiary).
+   - Clickable station pin inspector sheet showing full telemetry, quality badge,
+     temperature delta vs consensus, coordinates, distance, and live weight
+     slider.
+
+4. Severe Alerts, History & Quiet Hours
+   - Alert acknowledgement that hides warnings until an updated bulletin arrives.
+   - Local deduplicated Alert History (max 50) with filters (All, Active,
+     Expired, Ack'd), clear action, and one-tap sanitized plain-text report
+     export.
+   - Daily morning weather briefing notification + quiet hours schedule with
+     optional bypass for EXTREME warnings.
+
+5. Multi-City Comparison, Widgets & Optional Encrypted Mesh
+   - Side-by-side multi-city comparison view.
+   - Desktop mini-widget / tray readout mirroring home widget consensus badge
+     ("92% • 3 stn (1 local)").
+   - Optional E2EE weather check-ins with coarse geographic zones (1–25 km),
+     offline QR sharing, and store-and-forward auto-relay.
+
+
+================================================================================
+4. MANDATORY SECURITY & PRIVACY RULES (DO NOT RELAX ON WINDOWS)
+================================================================================
+
+- ZERO PERSONAL INFORMATION: Never embed, log, or export emails, usernames,
+  device IDs, or exact street addresses.
+- ZERO HARDCODED SECRETS: Never put API keys, tokens, or passwords in source,
+  config files committed to Git, or build scripts. All optional keys are
+  entered by the user at runtime (or via local untracked environment variables).
+- ENCRYPTED CREDENTIAL STORAGE: Protect user API keys and mesh passphrases with
+  Windows Credential Manager or Windows DPAPI (CurrentUser scope). Never store
+  them in plaintext JSON or registry keys.
+- HTTPS-ONLY + NO UNSAFE REDIRECTS: Validate every outbound URL is `https://`,
+  disable automatic HTTP/SSL redirects, enforce connect/read/call timeouts, and
+  sanitize error/debug logs.
+- LOCAL-FIRST & WIPEABLE: Exclude sensitive local files from cloud sync by
+  default and provide a one-tap "Wipe All Local Data" action that clears
+  caches, history, preferences, debug logs, and encrypted credentials.
+- SECRET SCAN BEFORE COMMIT: Always verify `.gitignore` excludes `.env`,
+  keystores, local configs, and build outputs, and grep for emails/keys/http://.
+
+
+================================================================================
+5. EXISTING AUTOMATED TESTS (PORT OR RE-RUN AS SPEC)
+================================================================================
+
+Location: app/src/test/java/com/example/
+- data/weather/StationQualityPlannerAndHistoryTest.kt
+- data/weather/CommunityNetworkIntegrationTest.kt
+- data/weather/CommunityStationNetworkEngineTest.kt
+- data/weather/SmartCardVisibilityRulesTest.kt
+- data/weather/CardCustomizationAndAstronomyTest.kt
+- data/weather/WeatherLogicAuditTest.kt
+- data/alerts/AlertScheduleAndWidgetConsensusTest.kt
+- data/mesh/MeshSecurityAndCryptoTest.kt
+- data/security/PrivacyAndStorageHardeningTest.kt
+
+Latest Android verification status before handoff:
+- All listed Robolectric suites pass (`./gradlew :app:testDebugUnitTest`).
+- Android build succeeds cleanly.
+- Repo security scan clean (zero PII, zero hardcoded keys, zero unsafe redirects,
+  all 8 app SharedPreferences files excluded from backup/device transfer).
+- Public `README.md` and `SECURITY.md` already exist at the repository root.
+
+
+================================================================================
+6. QUICK STARTER PROMPT FOR ANTI-GRAVITY
+================================================================================
+
+Paste this into Anti-Gravity after opening the GitHub repository:
+
+"Read WINDOWS_PORT_HANDOFF.txt, README.md, and SECURITY.md first. Build a
+native Windows desktop version of SkyPulse Weather using Compose Multiplatform
+for Desktop (JVM) — reusing all pure Kotlin weather, quality, planner, smart
+card, alert schedule, alert history, and mesh crypto modules listed in Section 2A.
+Replace Android-specific adapters (Section 2B) with Windows equivalents using
+DPAPI/Credential Manager for optional API keys, %APPDATA% JSON storage, Windows
+toast notifications, and a responsive desktop layout (side navigation rail +
+multi-column forecast grid + hoverable radar pins). Preserve every security and
+privacy rule in Section 4 (zero PII, zero hardcoded secrets, HTTPS-only with
+redirects disabled, one-tap wipe), port the unit tests in Section 5, run a full
+secret scan, and verify the Windows build and tests pass."
+
+================================================================================
+END OF HANDOFF
+================================================================================

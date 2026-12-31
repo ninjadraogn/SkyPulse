@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hourly_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_skypulse_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/hourly_city_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/app_name"
+            android:textColor="#FFFFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/hourly_current_summary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="--°"
+            android:textColor="#FFF3B391"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- Hour 1 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="4dp">
+            <TextView android:id="@+id/hourly_time_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#B8FFFFFF" android:textSize="10sp" />
+            <TextView android:id="@+id/hourly_temp_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="--°" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/hourly_rain_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Hour 2 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="4dp">
+            <TextView android:id="@+id/hourly_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#B8FFFFFF" android:textSize="10sp" />
+            <TextView android:id="@+id/hourly_temp_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="--°" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/hourly_rain_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Hour 3 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="4dp">
+            <TextView android:id="@+id/hourly_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#B8FFFFFF" android:textSize="10sp" />
+            <TextView android:id="@+id/hourly_temp_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="--°" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/hourly_rain_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Hour 4 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="4dp">
+            <TextView android:id="@+id/hourly_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#B8FFFFFF" android:textSize="10sp" />
+            <TextView android:id="@+id/hourly_temp_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="--°" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/hourly_rain_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Hour 5 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="4dp">
+            <TextView android:id="@+id/hourly_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#B8FFFFFF" android:textSize="10sp" />
+            <TextView android:id="@+id/hourly_temp_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="--°" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/hourly_rain_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

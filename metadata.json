@@ -1,0 +1,6 @@
+{
+  "name": "SkyPulse",
+  "description": "Real-time multi-station weather radar, severe weather alerts, and voice-controlled AI meteorological assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

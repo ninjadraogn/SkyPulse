@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/detailed_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_skypulse_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <!-- Header: City + Temp + Condition -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/detailed_city_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/app_name"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/detailed_condition_line"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_default_condition"
+                android:textColor="#FFF3B391"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/detailed_temp_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="--°"
+            android:textColor="#FFFFFFFF"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 4-Tile Live Telemetry Strip: Wind, Humidity, UV, AQI -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1.35"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:orientation="vertical"
+            android:padding="6dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="WIND" android:textColor="#99FFFFFF" android:textSize="9sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_wind_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="--" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="0.9"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:orientation="vertical"
+            android:padding="6dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HUMID" android:textColor="#99FFFFFF" android:textSize="9sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_humidity_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="--%" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="0.75"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:orientation="vertical"
+            android:padding="6dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="UV" android:textColor="#99FFFFFF" android:textSize="9sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_uv_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="--" android:textColor="#FFF3B391" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.8"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:orientation="vertical"
+            android:padding="6dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="AQI" android:textColor="#99FFFFFF" android:textSize="9sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_aqi_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="--" android:textColor="#FF7DD3FC" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 4-Day Outlook Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="5dp">
+            <TextView android:id="@+id/detailed_day_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Today" android:textColor="#FFF3B391" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_hi_lo_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="-- / --" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_rain_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="5dp">
+            <TextView android:id="@+id/detailed_day_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#C0FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_hi_lo_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="-- / --" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_rain_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="5dp">
+            <TextView android:id="@+id/detailed_day_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#C0FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_hi_lo_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="-- / --" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_rain_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_skypulse_tile_bg"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="5dp">
+            <TextView android:id="@+id/detailed_day_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#C0FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_hi_lo_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="-- / --" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detailed_rain_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="0%" android:textColor="#FF7DD3FC" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

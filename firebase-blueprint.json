@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "SavedLocation": {
+      "title": "SavedLocation",
+      "description": "A pinned weather station or city saved by a user for quick multi-station weather monitoring.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "name": { "type": "string", "description": "City or station name" },
+        "region": { "type": "string", "description": "State or administrative region" },
+        "country": { "type": "string", "description": "Country name" },
+        "latitude": { "type": "number", "description": "Latitude between -90 and 90" },
+        "longitude": { "type": "number", "description": "Longitude between -180 and 180" },
+        "pinned": { "type": "boolean", "description": "Whether this location is pinned as primary" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "region", "country", "latitude", "longitude", "pinned", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A persisted turn in the user's AI meteorologist conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "role": { "type": "string", "enum": ["user", "model"], "description": "Message speaker role" },
+        "text": { "type": "string", "description": "Message content" },
+        "mode": { "type": "string", "enum": ["FAST", "SEARCH", "DEEP_THINKING"], "description": "Gemini model mode used" },
+        "sourceTitles": { "type": "array", "description": "Optional list of grounded source titles (max 8)" },
+        "sourceUris": { "type": "array", "description": "Optional list of grounded HTTPS source URIs (max 8)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "role", "text", "mode", "createdAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user SkyPulse display, unit, voice, and severe alert preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "useFahrenheit": { "type": "boolean", "description": "Temperature display unit preference" },
+        "useMph": { "type": "boolean", "description": "Wind speed display unit preference" },
+        "voiceAutoRead": { "type": "boolean", "description": "Automatically read voice responses aloud" },
+        "alertLevel": { "type": "string", "enum": ["ALL", "MODERATE", "SEVERE", "EXTREME"], "description": "Minimum alert severity filter" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "useFahrenheit", "useMph", "voiceAutoRead", "alertLevel", "createdAt", "updatedAt"]
+    },
+    "EncryptedWeatherReport": {
+      "title": "EncryptedWeatherReport",
+      "description": "Zero-PII AES-256-GCM end-to-end encrypted regional weather report stored under a blind HMAC-SHA256 coarse grid cell tag.",
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "type": "integer", "description": "Cryptographic envelope version (1)" },
+        "cellHash": { "type": "string", "description": "64-hex HMAC-SHA256 blind routing tag for a coarse ~11 km grid cell" },
+        "timeBucket": { "type": "string", "description": "6-hour UTC key rotation epoch integer encoded as string" },
+        "ciphertextB64": { "type": "string", "description": "Base64 AES-256-GCM ciphertext with 128-bit auth tag and AAD bound to cellHash and timeBucket" },
+        "ivB64": { "type": "string", "description": "Base64 96-bit SecureRandom GCM nonce" },
+        "saltB64": { "type": "string", "description": "Base64 128-bit SecureRandom per-report HKDF salt" },
+        "ephemeralAuthorHash": { "type": "string", "description": "64-hex rotating SHA-256(uid:cellHash:timeBucket) ownership commitment with zero plaintext UID exposure" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["protocolVersion", "cellHash", "timeBucket", "ciphertextB64", "ivB64", "saltB64", "ephemeralAuthorHash", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/saved_locations/{locationId}": {
+      "schema": { "$ref": "#/entities/SavedLocation" },
+      "description": "User-scoped saved weather station locations."
+    },
+    "/users/{userId}/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-scoped multi-turn AI meteorologist chat messages."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User-scoped app preferences document (settings)."
+    },
+    "/weather_cells/{cellHash}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/EncryptedWeatherReport" },
+      "description": "Opt-in end-to-end encrypted, anonymized regional weather reports scoped by blind ~11 km cellHash."
+    }
+  }
+}

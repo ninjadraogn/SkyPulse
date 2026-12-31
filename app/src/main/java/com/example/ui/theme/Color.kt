@@ -1,0 +1,68 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Expressive Atmospheric Obsidian & Pixel Weather Palette (Dark)
+val DeepObsidian = Color(0xFF0A0C10)
+val MidnightSlate = Color(0xFF101318)
+val ElevatedNavy = Color(0xFF161B22)
+val HighNavy = Color(0xFF1F2630)
+val HighestNavy = Color(0xFF2B3442)
+val OutlineNavy = Color(0xFF394456)
+val OutlineSubtle = Color(0xFF232B37)
+
+// Signature Pixel Weather Card & Expressive Accent Tokens
+val PixelCardBlack = Color(0xFF050608)
+val PixelCardElevated = Color(0xFF111317)
+val PixelPillBorder = Color(0xFF2A2622)
+val PixelWarmPeach = Color(0xFFF3C3A3)
+val PixelWarmSand = Color(0xFFE5C9A6)
+val PixelWarmTaupeFill = Color(0xFF544330)
+val PixelWarmTaupeDeep = Color(0xFF3B2F22)
+val PixelCoralAlert = Color(0xFFFF7A59)
+val PixelRainBlue = Color(0xFF60A5FA)
+val PixelSunGold = Color(0xFFFACC15)
+
+val RadarCyan = Color(0xFF64B5F6)
+val RadarCyanBright = Color(0xFF93C5FD)
+val OnRadarCyan = Color(0xFF062036)
+val RadarCyanContainer = Color(0xFF15344E)
+val OnRadarCyanContainer = Color(0xFFD2E8FF)
+
+val SolarAmber = Color(0xFFF3C3A3)
+val OnSolarAmber = Color(0xFF3A2210)
+val SolarAmberContainer = Color(0xFF4F3824)
+val OnSolarAmberContainer = Color(0xFFFFE4CE)
+
+val TelemetryMint = Color(0xFF4ADE80)
+val OnTelemetryMint = Color(0xFF052E16)
+val TelemetryMintContainer = Color(0xFF113C24)
+val OnTelemetryMintContainer = Color(0xFFBBF7D0)
+
+val AlertCrimson = Color(0xFFFF7A59)
+val AlertCrimsonDeep = Color(0xFFEF4444)
+val OnAlertCrimson = Color(0xFF450B06)
+val AlertCrimsonContainer = Color(0xFF4D1A12)
+val OnAlertCrimsonContainer = Color(0xFFFFDAD2)
+
+val IceWhite = Color(0xFFF5F6F8)
+val MistGray = Color(0xFFB3BCC8)
+val SlateMuted = Color(0xFF7B8594)
+
+// Daylight Atmospheric Palette (Light)
+val SkyDayBackground = Color(0xFFF2F7FC)
+val SkyDaySurface = Color(0xFFFFFFFF)
+val SkyDayContainer = Color(0xFFE3EEF8)
+val SkyDayContainerHigh = Color(0xFFD5E5F5)
+val SkyDayPrimary = Color(0xFF0369A1)
+val SkyDayPrimaryContainer = Color(0xFFCFEAFF)
+val SkyDayOnPrimaryContainer = Color(0xFF062E47)
+val SkyDaySecondary = Color(0xFFB45309)
+val SkyDaySecondaryContainer = Color(0xFFFEF3C7)
+val SkyDayTertiary = Color(0xFF047857)
+val SkyDayTertiaryContainer = Color(0xFFD1FAE5)
+val SkyDayError = Color(0xFFDC2626)
+val SkyDayErrorContainer = Color(0xFFFEE2E2)
+val SkyDayText = Color(0xFF0F172A)
+val SkyDayTextMuted = Color(0xFF475569)
+val SkyDayOutline = Color(0xFFCBD5E1)

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="skypulse_secure_ai_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_secure_pws_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_secure_community_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_secure_mesh_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_private_local_data.xml" />
+        <exclude domain="sharedpref" path="skypulse_local_tuning.xml" />
+        <exclude domain="sharedpref" path="skypulse_offline_weather_cache.xml" />
+        <exclude domain="sharedpref" path="skypulse_mesh_relay_cache.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="skypulse_secure_ai_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_secure_pws_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_secure_community_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_secure_mesh_keys.xml" />
+        <exclude domain="sharedpref" path="skypulse_private_local_data.xml" />
+        <exclude domain="sharedpref" path="skypulse_local_tuning.xml" />
+        <exclude domain="sharedpref" path="skypulse_offline_weather_cache.xml" />
+        <exclude domain="sharedpref" path="skypulse_mesh_relay_cache.xml" />
+    </device-transfer>
+</data-extraction-rules>

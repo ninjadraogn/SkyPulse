@@ -1,0 +1,231 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHex64(val) {
+      return val is string && val.size() == 64 && val.matches('^[0-9a-f]{64}$');
+    }
+
+    function isValidBase64(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen &&
+             val.matches('^[A-Za-z0-9+/=]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Cryptographic rotating author commitment: SHA-256(uid + ":" + cellHash + ":" + timeBucket)
+    // Allows author-only create/delete verification without ever storing plaintext UIDs in shared docs.
+    function computeEphemeralAuthorHash(uid, cellHash, timeBucket) {
+      return hashing.sha256((uid + ':' + cellHash + ':' + timeBucket).toUtf8()).toHexString().lower();
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidSavedLocation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.region is string && data.region.size() <= 100 &&
+             data.country is string && data.country.size() <= 100 &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.pinned is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.role is string && data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+             data.mode is string && data.mode in ['FAST', 'SEARCH', 'DEEP_THINKING'] &&
+             (!('sourceTitles' in data) || (
+               data.sourceTitles is list && data.sourceTitles.size() <= 8 &&
+               (data.sourceTitles.size() == 0 || data.sourceTitles[0] is string)
+             )) &&
+             (!('sourceUris' in data) || (
+               data.sourceUris is list && data.sourceUris.size() <= 8 &&
+               (data.sourceUris.size() == 0 || data.sourceUris[0] is string)
+             )) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.useFahrenheit is bool &&
+             data.useMph is bool &&
+             data.voiceAutoRead is bool &&
+             data.alertLevel is string && data.alertLevel in ['ALL', 'MODERATE', 'SEVERE', 'EXTREME'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEncryptedWeatherReport(data, cellHash) {
+      return data.protocolVersion is int && data.protocolVersion == 1 &&
+             isValidHex64(data.cellHash) && data.cellHash == cellHash &&
+             data.timeBucket is string &&
+             data.timeBucket.size() >= 1 &&
+             data.timeBucket.size() <= 16 &&
+             data.timeBucket.matches('^[0-9]+$') &&
+             isValidBase64(data.ciphertextB64, 24, 512) &&
+             isValidBase64(data.ivB64, 16, 32) &&
+             isValidBase64(data.saltB64, 20, 40) &&
+             isValidHex64(data.ephemeralAuthorHash) &&
+             data.ephemeralAuthorHash == computeEphemeralAuthorHash(request.auth.uid, cellHash, data.timeBucket) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /saved_locations/{locationId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(locationId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(locationId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'region', 'country',
+                           'latitude', 'longitude', 'pinned', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'region', 'country',
+                           'latitude', 'longitude', 'pinned', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedLocation(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(locationId) &&
+                         isValidSavedLocation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'region', 'country', 'pinned', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(locationId);
+      }
+
+      match /chat_messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(messageId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'text', 'mode', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'text', 'mode', 'sourceTitles', 'sourceUris', 'createdAt'
+                         ]) &&
+                         isValidChatMessage(incoming(), userId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /preferences/{prefId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(prefId);
+
+        allow create: if isOwner(userId) &&
+                         prefId == 'settings' &&
+                         incoming().keys().hasAll([
+                           'userId', 'useFahrenheit', 'useMph', 'voiceAutoRead',
+                           'alertLevel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'useFahrenheit', 'useMph', 'voiceAutoRead',
+                           'alertLevel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidUserPreferences(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         prefId == 'settings' &&
+                         isValidUserPreferences(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'useFahrenheit', 'useMph', 'voiceAutoRead', 'alertLevel', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && prefId == 'settings';
+      }
+    }
+
+    // Opt-in End-to-End Encrypted Regional Weather Mesh
+    // Parent /weather_cells documents are completely locked to block global cell enumeration.
+    match /weather_cells/{cellHash} {
+      allow read, write: if false;
+
+      match /reports/{reportId} {
+        allow get: if isSignedIn() && isValidHex64(cellHash) && isValidId(reportId);
+
+        // Strictly scoped to the requested blind cellHash with bounded query limit to prevent scraping.
+        allow list: if isSignedIn() &&
+                       isValidHex64(cellHash) &&
+                       request.query.limit != null &&
+                       request.query.limit <= 30 &&
+                       resource.data.cellHash == cellHash &&
+                       resource.data.protocolVersion == 1;
+
+        allow create: if isSignedIn() &&
+                         isValidHex64(cellHash) &&
+                         isValidId(reportId) &&
+                         incoming().keys().hasAll([
+                           'protocolVersion', 'cellHash', 'timeBucket',
+                           'ciphertextB64', 'ivB64', 'saltB64',
+                           'ephemeralAuthorHash', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'protocolVersion', 'cellHash', 'timeBucket',
+                           'ciphertextB64', 'ivB64', 'saltB64',
+                           'ephemeralAuthorHash', 'createdAt'
+                         ]) &&
+                         isValidEncryptedWeatherReport(incoming(), cellHash);
+
+        // Ciphertext envelopes are immutable once broadcast (author may delete & re-broadcast).
+        allow update: if false;
+
+        // Only the original author (cryptographically verified via rotating SHA-256 commitment) can revoke/delete.
+        allow delete: if isSignedIn() &&
+                         isValidHex64(cellHash) &&
+                         isValidId(reportId) &&
+                         existing().ephemeralAuthorHash == computeEphemeralAuthorHash(
+                           request.auth.uid,
+                           cellHash,
+                           existing().timeBucket
+                         );
+      }
+    }
+  }
+}
